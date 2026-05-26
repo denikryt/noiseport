@@ -22,7 +22,7 @@ cd webclient
 REACT_APP_API_URL=http://127.0.0.1:8000 yarn start:local
 ```
 
-Open `http://127.0.0.1:3000/`.
+Open `http://127.0.0.1:3001/`.
 
 ## Docker Compose Local Run
 
@@ -49,7 +49,7 @@ docker compose down -v
 
 ## Register the First Member
 
-Open `http://127.0.0.1:3000/` and complete the signup form. The first user is granted superuser, staff, and vetted status by existing project behavior.
+Open `http://127.0.0.1:3001/` and complete the signup form. The first user is granted superuser, staff, and vetted status by existing project behavior.
 
 If you need a direct admin fallback for a local smoke test:
 

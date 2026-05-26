@@ -34,7 +34,7 @@ Or:
 yarn start:local
 ```
 
-The web client runs on `http://127.0.0.1:3000/`.
+The web client runs on `http://127.0.0.1:3001/`.
 
 ## Build Check
 

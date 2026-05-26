@@ -34,7 +34,6 @@ CMD ["gunicorn", "apiserver.wsgi:application", "--bind", "0.0.0.0:8000"]
 FROM node:14-bullseye AS frontend
 
 WORKDIR /app/webclient
-RUN npm install --global yarn@1.22.22
 COPY webclient/package.json webclient/yarn.lock /app/webclient/
 RUN yarn install --frozen-lockfile
 COPY webclient /app/webclient

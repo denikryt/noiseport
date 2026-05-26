@@ -10,7 +10,9 @@ This checkout still uses the current upstream dependency stack. Phase 1 focuses 
 - [API server development](docs/dev_apiserver.md)
 - [Web client development](docs/dev_webclient.md)
 - [Running the local setup](docs/dev_running.md)
-- [Noisebridge infrastructure notes](docs/noisebridge_infra_changes.md)
+- [Deploy notes index](docs/deploy/README.md)
+- [Noisebridge infrastructure notes](docs/deploy/noisebridge_infra_changes.md)
+- [Deployment verification](docs/deploy/deployment_verification.md)
 
 ## Local Docker Compose bootstrap
 
@@ -21,7 +23,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The backend runs on `http://127.0.0.1:8000/` and the web client runs on `http://127.0.0.1:3000/`.
+The backend runs on `http://127.0.0.1:8000/` and the web client runs on `http://127.0.0.1:3001/`.
 
 Useful commands:
 
