@@ -1,39 +1,49 @@
 # Web Client Development Setup
 
-This guide assumes you are using [Debian GNU/Linux 11](https://cdimage.debian.org/cdimage/unofficial/non-free/images-including-firmware/archive/11.2.0+nonfree/amd64/iso-cd/firmware-11.2.0-amd64-netinst.iso) or [Ubuntu 20.04 LTS](https://releases.ubuntu.com/20.04/). If you
-aren't, just spin up a VM with the correct version. Support is unavailable for other operating systems.
+This document describes the Phase 1 baseline for the current React dependency set. It does not upgrade React, React Router, or date/time libraries.
+
+## Runtime
+
+Use Node 14 with Yarn 1 for the current `react-scripts@3.4.1` stack.
 
 ## Install Dependencies
 
-```
-$ sudo apt update
-$ sudo apt install nodejs npm
-$ sudo npm install --global yarn
-```
-
-Clone the repo. Skip this step if you already have it:
-
-```
-$ git clone https://github.com/Protospace/spaceport.git
+```sh
+cd webclient
+yarn install --frozen-lockfile
 ```
 
-Set up nodejs:
+## Configure API Origin
 
-```
-$ cd spaceport/webclient/
-$ yarn install
+For local development, the web client defaults to `http://<hostname>:8000` when served from a local dev port. You can override the backend and static origins with Create React App environment variables:
+
+```sh
+export REACT_APP_API_URL=http://127.0.0.1:8000
+export REACT_APP_STATIC_URL=http://127.0.0.1:8000/static
 ```
 
 ## Running
 
-Run the development server:
-
-```
-$ HOST=0.0.0.0 yarn start
+```sh
+HOST=0.0.0.0 REACT_APP_API_URL=http://127.0.0.1:8000 yarn start
 ```
 
-You'll see about 500 warnings which you can safely ignore or help get rid of.
+Or:
 
-The development server is now listening on port 3000. You can connect to it by
-opening `http://<ip address>:3000/` in your web browser. If it's running
-locally, that would be [http://127.0.0.1:3000/](http://127.0.0.1:3000/).
+```sh
+yarn start:local
+```
+
+The web client runs on `http://127.0.0.1:3000/`.
+
+## Build Check
+
+```sh
+yarn build
+```
+
+Or from the repository root:
+
+```sh
+scripts/check_frontend.sh
+```

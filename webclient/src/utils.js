@@ -5,14 +5,22 @@ import { Link } from 'react-router-dom';
 export const randomString = () => Math.random().toString(36).substr(2, 10);
 
 export const siteUrl = window.location.toString();
-export const apiUrl = window.location.port ?
-	'http://' + window.location.hostname + ':8000'
+const configuredApiUrl = process.env.REACT_APP_API_URL;
+const configuredStaticUrl = process.env.REACT_APP_STATIC_URL;
+export const apiUrl = configuredApiUrl ?
+	configuredApiUrl
 :
-	window.location.protocol + '//api.' + window.location.hostname;
-export const staticUrl = window.location.port ?
-	'http://' + window.location.hostname + ':8000/static'
+	window.location.port ?
+		'http://' + window.location.hostname + ':8000'
+	:
+		window.location.protocol + '//api.' + window.location.hostname;
+export const staticUrl = configuredStaticUrl ?
+	configuredStaticUrl
 :
-	window.location.protocol + '//static.' + window.location.hostname;
+	window.location.port ?
+		'http://' + window.location.hostname + ':8000/static'
+	:
+		window.location.protocol + '//static.' + window.location.hostname;
 
 export const isAdmin = (user) => user.is_staff || user.member.is_director || user.member.is_staff;
 export const isInstructor = (user) => isAdmin(user) || user.member.is_instructor;

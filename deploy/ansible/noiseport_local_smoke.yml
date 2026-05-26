@@ -1,0 +1,37 @@
+---
+- name: Render Noiseport deployment templates locally
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - sample_vars/noiseport.yml
+  vars:
+    smoke_templates:
+      - src: templates/noiseport.env.j2
+        dest: noiseport.env
+        mode: "0600"
+      - src: templates/noiseport.secrets.py.j2
+        dest: secrets.py
+        mode: "0600"
+      - src: templates/noiseport.service.j2
+        dest: noiseport.service
+        mode: "0644"
+      - src: templates/noiseport-run-hourly.service.j2
+        dest: noiseport-run-hourly.service
+        mode: "0644"
+      - src: templates/Caddyfile.j2
+        dest: Caddyfile
+        mode: "0644"
+  tasks:
+    - name: Create local smoke output directory
+      ansible.builtin.file:
+        path: "{{ noiseport_output_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Render deployment artifacts
+      ansible.builtin.copy:
+        content: "{{ lookup('template', item.src) }}"
+        dest: "{{ noiseport_output_dir }}/{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop: "{{ smoke_templates }}"

@@ -1,49 +1,75 @@
 # Running the Development Setup
 
-This document explains how to actually use Spaceport after you have the API
-server and web client set up.
+This document explains how to use the Phase 1 local baseline after the API server and web client are installed.
 
-It assumes the API server is running on [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and the web
-client is [http://127.0.0.1:3000/](http://127.0.0.1:3000/) you can replace `127.0.0.1` with whatever the
-IP if your virtual machine or server is.
+## Manual Local Run
+
+Terminal 1:
+
+```sh
+cd apiserver
+. env/bin/activate
+cp apiserver/secrets.py.example apiserver/secrets.py  # if missing
+mkdir -p data
+DEBUG=true BINDALL=true python manage.py migrate --noinput
+DEBUG=true BINDALL=true python manage.py runserver 0.0.0.0:8000
+```
+
+Terminal 2:
+
+```sh
+cd webclient
+REACT_APP_API_URL=http://127.0.0.1:8000 yarn start:local
+```
+
+Open `http://127.0.0.1:3000/`.
+
+## Docker Compose Local Run
+
+From the repository root:
+
+```sh
+cp .env.example .env
+docker compose up --build
+```
+
+Checks:
+
+```sh
+curl http://127.0.0.1:8000/health/
+docker compose exec backend python manage.py check
+docker compose exec backend python manage.py test
+```
+
+Reset local Docker data:
+
+```sh
+docker compose down -v
+```
 
 ## Register the First Member
 
-Open the web client [http://127.0.0.1:3000/](http://127.0.0.1:3000/) in your browser.
+Open `http://127.0.0.1:3000/` and complete the signup form. The first user is granted superuser, staff, and vetted status by existing project behavior.
 
-Fill out the "Sign Up to Spaceport" form. If you see a "Please Visit Protospace"
-warning, this means the web client can't talk to the API server properly. Hit
-Sign Up and finish the registration.
+If you need a direct admin fallback for a local smoke test:
 
-The first user is automatically granted superuser, staff, and vetted status. You should
-be able to log into the Django admin panel at
-[http://127.0.0.1:8000/admin/](http://127.0.0.1:8000/admin/) if you want to edit database values.
-
-## Running Cron Jobs
-
-Spaceport runs commands periodically to manage infomation that changes with
-time and generate the stats. Running them is optional and you can run them
-manually like so:
-
-```
-$ source env/bin/activate
-(env) $ DEBUG=true python manage.py run_minutely
-(env) $ DEBUG=true python manage.py run_hourly
-(env) $ DEBUG=true python manage.py run_daily
+```sh
+cd apiserver
+. env/bin/activate
+DEBUG=true BINDALL=true python manage.py createsuperuser
 ```
 
-Or automatically:
+## Periodic Commands
 
-```
-$ crontab -e
+These commands are optional for the Phase 1 baseline and can be run manually:
+
+```sh
+cd apiserver
+. env/bin/activate
+DEBUG=true python manage.py run_minutely
+DEBUG=true python manage.py run_hourly
+DEBUG=true python manage.py run_daily
+DEBUG=true python manage.py run_weekly
 ```
 
-Add to the bottom of the file:
-
-```
-10 10 * * * /whatever/spaceport/apiserver/env/bin/python /whatever/spaceport/apiserver/manage.py run_daily
-58 * * * * /whatever/spaceport/apiserver/env/bin/python /whatever/spaceport/apiserver/manage.py run_hourly
-* * * * * /whatever/spaceport/apiserver/env/bin/python /whatever/spaceport/apiserver/manage.py run_minutely
-```
-
-Replace `whatever` with the path to Spaceport.
+Production scheduling is an infrastructure decision outside this phase.

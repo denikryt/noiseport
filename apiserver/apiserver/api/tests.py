@@ -392,3 +392,14 @@ class RegistrationTest(TestCase):
         self.assertEqual(member.first_name, 'John')
         self.assertEqual(member.last_name, 'Doe')
         self.assertEqual(member.user.email, 'john@example.com')
+
+
+class HealthCheckTest(TestCase):
+    def test_healthcheck_is_public(self):
+        client = APIClient()
+
+        response = client.get('/health/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['status'], 'ok')
+        self.assertIn('app_version', response.data)

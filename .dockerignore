@@ -1,0 +1,10 @@
+.git
+**/__pycache__
+**/*.pyc
+apiserver/env
+apiserver/env-*
+apiserver/data
+apiserver/apiserver/secrets.py
+webclient/node_modules
+webclient/build
+*.bundle

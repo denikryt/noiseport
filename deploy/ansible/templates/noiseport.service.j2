@@ -1,0 +1,14 @@
+[Unit]
+Description=Noiseport Django API
+After=network.target memcached.service
+
+[Service]
+User={{ noiseport_user }}
+Group={{ noiseport_group }}
+WorkingDirectory={{ noiseport_app_dir }}/apiserver
+EnvironmentFile={{ noiseport_data_dir }}/noiseport.env
+ExecStart={{ noiseport_venv_dir }}/bin/gunicorn apiserver.wsgi:application --bind {{ noiseport_bind_host }}:{{ noiseport_bind_port }}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

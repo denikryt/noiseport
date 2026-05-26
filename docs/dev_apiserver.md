@@ -1,66 +1,71 @@
 # API Server Development Setup
 
-This guide assumes you are using [Debian GNU/Linux 11](https://cdimage.debian.org/cdimage/unofficial/non-free/images-including-firmware/archive/11.2.0+nonfree/amd64/iso-cd/firmware-11.2.0-amd64-netinst.iso) or [Ubuntu 20.04 LTS](https://releases.ubuntu.com/20.04/). If you
-aren't, just spin up a VM with the correct version. Support is unavailable for other operating systems.
+This document describes the Phase 1 baseline for the current backend dependency set. It does not upgrade Django or auth packages.
+
+## Runtime
+
+Use Python 3.8 for the current pinned dependencies. Newer Python versions may fail to install the old dependency set. In this sandbox, Python 3.13 failed while installing `django-allauth==0.41.0`; that is a pre-existing runtime mismatch, not a Phase 1 dependency change.
 
 ## Install Dependencies
 
-```
-$ sudo apt update
-$ sudo apt install build-essential python3 python3-dev libffi-dev python3-pip python3-virtualenv memcached git
-```
-
-Clone the repo. Skip this step if you already have it:
-
-```
-$ git clone https://github.com/Protospace/spaceport.git
+```sh
+cd apiserver
+python3.8 -m venv env
+. env/bin/activate
+python -m pip install 'pip<24' 'setuptools<58' wheel
+python -m pip install -r requirements.txt
 ```
 
-Set up Python:
+## Local Settings
 
-```
-$ cd spaceport/apiserver/
-$ python3 -m virtualenv -p python3 env
-$ source env/bin/activate
-(env) $ pip install -r requirements.txt
+```sh
+cp apiserver/secrets.py.example apiserver/secrets.py
+mkdir -p data
 ```
 
-You need to make sure the Python virtual environment `(env)` is enabled whenever
-you run the API server.
+Most integration secrets can remain blank for a local baseline.
 
-Copy the secrets file and optionally fill out values depending on which
-[[integrations]] you wish to enable. It runs fine by default.
+Useful environment variables:
 
-```
-(env) $ cp apiserver/secrets.py.example apiserver/secrets.py
-(env) $ sensible-editor apiserver/secrets.py  # optional
+```sh
+export DEBUG=true
+export BINDALL=true
+export NOISEPORT_PUBLIC_HOST=noiseport.local
+export NOISEPORT_API_HOST=localhost
+export NOISEPORT_ALLOWED_HOSTS=localhost,127.0.0.1
+export NOISEPORT_SQLITE_PATH="$PWD/data/db.sqlite3"
+export NOISEPORT_MEMCACHED_LOCATION=127.0.0.1:11211
 ```
 
 ## Initialize Database
 
-Set up the database:
-
-```
-(env) $ python manage.py makemigrations
-(env) $ python manage.py makemigrations api
-(env) $ python manage.py migrate
+```sh
+python manage.py migrate --noinput
 ```
 
-Generate static web files:
+Do not run `makemigrations` as part of ordinary setup.
 
+## Checks and Tests
+
+```sh
+python manage.py check
+python manage.py test
 ```
-(env) $ python manage.py collectstatic
+
+Or from the repository root:
+
+```sh
+scripts/check_backend.sh
 ```
 
 ## Running
 
-Run the development server:
-
-```
-$ source env/bin/activate
-(env) $ DEBUG=true BINDALL=true python manage.py runserver 0.0.0.0:8000
+```sh
+DEBUG=true BINDALL=true python manage.py runserver 0.0.0.0:8000
 ```
 
-The development server is now listening on port 8000. You can connect to it by
-opening `http://<ip address>:8000/` in your web browser. If it's running
-locally, that would be [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
+Healthcheck:
+
+```sh
+curl http://127.0.0.1:8000/health/
+```
