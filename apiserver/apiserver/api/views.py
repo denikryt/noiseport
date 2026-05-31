@@ -1,4 +1,5 @@
 import logging
+
 logger = logging.getLogger(__name__)
 
 from django.contrib.auth.models import User, Group
@@ -10,11 +11,28 @@ from django.http import HttpResponse, Http404, FileResponse, HttpResponseServerE
 from django.core.files.base import File
 from django.core.cache import cache
 from django.utils.timezone import now
-from rest_framework import viewsets, views, mixins, generics, exceptions, status as drfstatus
+from rest_framework import (
+    viewsets,
+    views,
+    mixins,
+    generics,
+    exceptions,
+    status as drfstatus,
+)
 from rest_framework.decorators import action, api_view
-from rest_framework.permissions import BasePermission, IsAuthenticated, SAFE_METHODS, IsAuthenticatedOrReadOnly
+from rest_framework.permissions import (
+    BasePermission,
+    IsAuthenticated,
+    SAFE_METHODS,
+    IsAuthenticatedOrReadOnly,
+)
 from rest_framework.response import Response
-from dj_rest_auth.views import PasswordChangeView, PasswordResetView, PasswordResetConfirmView, LoginView
+from dj_rest_auth.views import (
+    PasswordChangeView,
+    PasswordResetView,
+    PasswordResetConfirmView,
+    LoginView,
+)
 from dj_rest_auth.registration.views import RegisterView
 from oidc_provider.views import AuthorizeView
 from oidc_provider.models import Client as OIDCClient
@@ -31,7 +49,17 @@ import json
 import base64
 import binascii
 
-from . import models, serializers, utils, utils_paypal, utils_stats, utils_ldap, utils_email, utils_mediawiki, utils_todo
+from . import (
+    models,
+    serializers,
+    utils,
+    utils_paypal,
+    utils_stats,
+    utils_ldap,
+    utils_email,
+    utils_mediawiki,
+    utils_todo,
+)
 from .permissions import (
     is_admin_director,
     AllowMetadata,
@@ -41,7 +69,7 @@ from .permissions import (
     IsAdmin,
     IsVetter,
     IsAdminOrReadOnly,
-    IsInstructorOrReadOnly
+    IsInstructorOrReadOnly,
 )
 from .. import settings, secrets
 
@@ -60,11 +88,11 @@ class SearchViewSet(Base, Retrieve):
     permission_classes = [AllowMetadata | IsAuthenticated]
 
     def get_serializer_class(self):
-        if is_admin_director(self.request.user) and self.action == 'retrieve':
+        if is_admin_director(self.request.user) and self.action == "retrieve":
             return serializers.AdminSearchSerializer
-        elif self.request.user.member.is_vetter and self.action == 'retrieve':
+        elif self.request.user.member.is_vetter and self.action == "retrieve":
             return serializers.VetterSearchSerializer
-        elif self.request.user.member.is_instructor and self.action == 'retrieve':
+        elif self.request.user.member.is_instructor and self.action == "retrieve":
             return serializers.InstructorSearchSerializer
         elif self.request.user.member.vetted_date:
             return serializers.VettedSearchSerializer
@@ -73,13 +101,13 @@ class SearchViewSet(Base, Retrieve):
 
     def get_queryset(self):
         queryset = models.Member.objects.all()
-        search = self.request.data.get('q', '').lower()
-        sort = self.request.data.get('sort', '').lower()
+        search = self.request.data.get("q", "").lower()
+        sort = self.request.data.get("sort", "").lower()
 
-        if not cache.touch('search_strings'):
-            utils.gen_search_strings() # init cache
+        if not cache.touch("search_strings"):
+            utils.gen_search_strings()  # init cache
 
-        search_strings = cache.get('search_strings', {})
+        search_strings = cache.get("search_strings", {})
 
         if len(search):
             choices = search_strings.keys()
@@ -89,9 +117,11 @@ class SearchViewSet(Base, Retrieve):
             # then get exact substring matches
             results += [x for x in choices if search in x]
 
-            if len(results) == 0 and len(search) >= 3 and '@' not in search:
+            if len(results) == 0 and len(search) >= 3 and "@" not in search:
                 # then get fuzzy matches, but not for emails
-                fuzzy_results = process.extract(search, choices, limit=20, scorer=fuzz.token_set_ratio)
+                fuzzy_results = process.extract(
+                    search, choices, limit=20, scorer=fuzz.token_set_ratio
+                )
                 results += [x[0] for x in fuzzy_results]
 
             # remove dupes, truncate list
@@ -101,65 +131,81 @@ class SearchViewSet(Base, Retrieve):
             result_objects = [queryset.get(id=x) for x in result_ids]
 
             queryset = result_objects
-            logging.info('Search for: {}, results: {}'.format(search, len(queryset)))
-        elif self.action == 'create':
-            if sort == 'recently_vetted':
+            logging.info("Search for: {}, results: {}".format(search, len(queryset)))
+        elif self.action == "create":
+            if sort == "recently_vetted":
                 queryset = queryset.filter(vetted_date__isnull=False)
-                queryset = queryset.order_by('-vetted_date', '-id')
-            elif sort == 'newest_active':
+                queryset = queryset.order_by("-vetted_date", "-id")
+            elif sort == "newest_active":
                 queryset = queryset.filter(paused_date__isnull=True)
-                queryset = queryset.order_by('-current_start_date', '-id')
-            elif sort == 'newest_overall':
-                queryset = queryset.order_by('-current_start_date', '-id')
-            elif sort == 'oldest_active':
+                queryset = queryset.order_by("-current_start_date", "-id")
+            elif sort == "newest_overall":
+                queryset = queryset.order_by("-current_start_date", "-id")
+            elif sort == "oldest_active":
                 queryset = queryset.filter(paused_date__isnull=True)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'oldest_overall':
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "oldest_overall":
                 queryset = queryset.filter(application_date__isnull=False)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'recently_inactive':
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "recently_inactive":
                 queryset = queryset.filter(paused_date__isnull=False)
-                queryset = queryset.order_by('-paused_date')
-            elif sort == 'is_director':
+                queryset = queryset.order_by("-paused_date")
+            elif sort == "is_director":
                 queryset = queryset.filter(is_director=True)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'is_admin':
-                queryset = queryset.exclude(is_director=False, is_staff=False, user__is_staff=False)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'is_instructor':
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "is_admin":
+                queryset = queryset.exclude(
+                    is_director=False, is_staff=False, user__is_staff=False
+                )
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "is_instructor":
                 queryset = queryset.filter(paused_date__isnull=True, is_instructor=True)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'is_vetter':
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "is_vetter":
                 queryset = queryset.filter(paused_date__isnull=True, is_vetter=True)
-                queryset = queryset.order_by('application_date', 'id')
-            elif sort == 'due':
-                queryset = queryset.filter(status='Due')
-                queryset = queryset.order_by('expire_date', 'id')
-            elif sort == 'overdue':
-                queryset = queryset.filter(status='Overdue')
-                queryset = queryset.order_by('expire_date', 'id')
-            elif sort == 'last_scanned':
+                queryset = queryset.order_by("application_date", "id")
+            elif sort == "due":
+                queryset = queryset.filter(status="Due")
+                queryset = queryset.order_by("expire_date", "id")
+            elif sort == "overdue":
+                queryset = queryset.filter(status="Overdue")
+                queryset = queryset.order_by("expire_date", "id")
+            elif sort == "last_scanned":
                 if self.request.user.member.allow_last_scanned:
                     queryset = queryset.filter(allow_last_scanned=True)
-                    queryset = queryset.annotate(
-                        last_scanned=Max('user__cards__last_seen'),
-                    ).exclude(last_scanned__isnull=True).order_by('-last_scanned')
+                    queryset = (
+                        queryset.annotate(
+                            last_scanned=Max("user__cards__last_seen"),
+                        )
+                        .exclude(last_scanned__isnull=True)
+                        .order_by("-last_scanned")
+                    )
                 else:
                     queryset = []
-            elif sort == 'pinball_score':
+            elif sort == "pinball_score":
+                queryset = (
+                    queryset.annotate(
+                        pinball_score=Max(
+                            "user__scores__score", filter=Q(user__scores__id__gte=6720)
+                        ),
+                    )
+                    .exclude(pinball_score__isnull=True)
+                    .order_by("-pinball_score")
+                )
+            elif sort == "storage":
+                queryset = (
+                    queryset.annotate(
+                        storage_count=Count("user__storage"),
+                    )
+                    .exclude(storage_count=0)
+                    .order_by("-storage_count", "id")
+                )
+            elif sort == "everyone":
                 queryset = queryset.annotate(
-                    pinball_score=Max('user__scores__score', filter=Q(user__scores__id__gte=6720)),
-                ).exclude(pinball_score__isnull=True).order_by('-pinball_score')
-            elif sort == 'storage':
-                queryset = queryset.annotate(
-                    storage_count=Count('user__storage'),
-                ).exclude(storage_count=0).order_by('-storage_count', 'id')
-            elif sort == 'everyone':
-                queryset = queryset.annotate(
-                    protocoin_sum=Sum('user__transactions__protocoin'),
-                    tx_sum=Sum('user__transactions__amount'),
-                ).order_by('-protocoin_sum', '-tx_sum', 'id')
-            elif sort == 'best_looking':
+                    protocoin_sum=Sum("user__transactions__protocoin"),
+                    tx_sum=Sum("user__transactions__amount"),
+                ).order_by("-protocoin_sum", "-tx_sum", "id")
+            elif sort == "best_looking":
                 queryset = []
 
         return queryset
@@ -168,38 +214,45 @@ class SearchViewSet(Base, Retrieve):
     # to save an OPTIONS request so search is fast
     def create(self, request):
         try:
-            seq = int(request.data.get('seq', 0))
+            seq = int(request.data.get("seq", 0))
         except ValueError:
             seq = 0
 
-        search = self.request.data.get('q', '').lower()
-        page = self.request.data.get('page', 0)
+        search = self.request.data.get("q", "").lower()
+        page = self.request.data.get("page", 0)
         queryset = self.get_queryset()
         total = len(queryset)
 
         start = int(page) * NUM_RESULTS - 80
-        queryset = queryset[max(start,0):start+NUM_RESULTS]
+        queryset = queryset[max(start, 0) : start + NUM_RESULTS]
 
         if self.request.user.member.vetted_date:
             serializer = serializers.VettedSearchSerializer(queryset, many=True)
         else:
             serializer = serializers.SearchSerializer(queryset, many=True)
 
-        return Response({'seq': seq, 'results': serializer.data, 'total': total})
+        return Response({"seq": seq, "results": serializer.data, "total": total})
 
-    @action(detail=False, methods=['get'], permission_classes=[])
+    @action(detail=False, methods=["get"], permission_classes=[])
     def discourse(self, request):
         # TODO: allow logged in users access? (use above vetted_date serializer check if so)
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.PROTOGRAM_API_TOKEN and auth_token != 'Bearer ' + secrets.PROTOGRAM_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if (
+            secrets.PROTOGRAM_API_TOKEN
+            and auth_token != "Bearer " + secrets.PROTOGRAM_API_TOKEN
+        ):
             raise exceptions.PermissionDenied()
 
         try:
-            discourse_username = request.query_params['discourse_username']
+            discourse_username = request.query_params["discourse_username"]
         except KeyError:
-            raise exceptions.ValidationError(dict(discourse_username='This field is required.'))
+            raise exceptions.ValidationError(
+                dict(discourse_username="This field is required.")
+            )
 
-        member = get_object_or_404(models.Member, discourse_username__iexact=discourse_username)
+        member = get_object_or_404(
+            models.Member, discourse_username__iexact=discourse_username
+        )
         serializer = serializers.VettedSearchSerializer(member)
 
         return Response(serializer.data)
@@ -220,21 +273,23 @@ class MemberViewSet(Base, Retrieve, Update):
         utils.tally_membership_months(member)
         utils.gen_member_forms(member)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def pause(self, request, pk=None):
         if not is_admin_director(self.request.user):
             raise exceptions.PermissionDenied()
         member = self.get_object()
-        member.status = 'Paused Member'
+        member.status = "Paused Member"
         member.paused_date = utils.today_alberta_tz()
         member.save()
 
-        msg = 'Member has been paused: {} {}'.format(member.preferred_name, member.last_name)
+        msg = "Member has been paused: {} {}".format(
+            member.preferred_name, member.last_name
+        )
         utils.alert_tanner(msg)
         logger.info(msg)
         return Response(200)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def unpause(self, request, pk=None):
         if not is_admin_director(self.request.user):
             raise exceptions.PermissionDenied()
@@ -244,7 +299,11 @@ class MemberViewSet(Base, Retrieve, Update):
 
         difference = utils.today_alberta_tz() - member.paused_date
         if difference.days > 370:  # give some leeway
-            logging.info('Member has been away for %s days (since %s), unvetting...', difference.days, member.paused_date)
+            logging.info(
+                "Member has been away for %s days (since %s), unvetting...",
+                difference.days,
+                member.paused_date,
+            )
             member.vetted_date = None
             member.orientation_date = None
             member.lathe_cert_date = None
@@ -271,7 +330,11 @@ class MemberViewSet(Base, Retrieve, Update):
         utils_stats.changed_card()
         return Response(200)
 
-    @action(detail=True, methods=['post'], permission_classes=[AllowMetadata | IsAdmin | IsVetter])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAdmin | IsVetter],
+    )
     def vet(self, request, pk=None):
         member = self.get_object()
 
@@ -280,13 +343,13 @@ class MemberViewSet(Base, Retrieve, Update):
             user=member.user,
             session__course__id=PRECIX_COURSE,
             session__datetime__gte=member.current_start_date,
-            attendance_status='Attended',
+            attendance_status="Attended",
         ).exists()
 
         if attended_precix:
-            logging.info('Auto-certifying precix...')
+            logging.info("Auto-certifying precix...")
             if utils_ldap.is_configured():
-                utils_ldap.add_to_group(member, 'CNC-Precix-Users')
+                utils_ldap.add_to_group(member, "CNC-Precix-Users")
             member.precix_cnc_cert_date = utils.today_alberta_tz()
 
         RABBIT_COURSE = 247
@@ -294,13 +357,13 @@ class MemberViewSet(Base, Retrieve, Update):
             user=member.user,
             session__course__id=RABBIT_COURSE,
             session__datetime__gte=member.current_start_date,
-            attendance_status='Attended',
+            attendance_status="Attended",
         ).exists()
 
         if attended_rabbit:
-            logging.info('Auto-certifying rabbit...')
+            logging.info("Auto-certifying rabbit...")
             if utils_ldap.is_configured():
-                utils_ldap.add_to_group(member, 'Laser Users')
+                utils_ldap.add_to_group(member, "Laser Users")
             member.rabbit_cert_date = utils.today_alberta_tz()
 
         TROTEC_COURSE = 321
@@ -308,13 +371,13 @@ class MemberViewSet(Base, Retrieve, Update):
             user=member.user,
             session__course__id=TROTEC_COURSE,
             session__datetime__gte=member.current_start_date,
-            attendance_status='Attended',
+            attendance_status="Attended",
         ).exists()
 
         if attended_trotec:
-            logging.info('Auto-certifying trotec...')
+            logging.info("Auto-certifying trotec...")
             if utils_ldap.is_configured():
-                utils_ldap.add_to_group(member, 'Trotec Users')
+                utils_ldap.add_to_group(member, "Trotec Users")
             member.trotec_cert_date = utils.today_alberta_tz()
 
         MOPA_COURSE = 519
@@ -322,13 +385,13 @@ class MemberViewSet(Base, Retrieve, Update):
             user=member.user,
             session__course__id=MOPA_COURSE,
             session__datetime__gte=member.current_start_date,
-            attendance_status='Attended',
+            attendance_status="Attended",
         ).exists()
 
         if attended_mopa:
-            logging.info('Auto-certifying MOPA...')
+            logging.info("Auto-certifying MOPA...")
             if utils_ldap.is_configured():
-                utils_ldap.add_to_group(member, 'MOPA Users')
+                utils_ldap.add_to_group(member, "MOPA Users")
             member.mopa_cert_date = utils.today_alberta_tz()
 
         EUFYMAKEUV_COURSE = 520
@@ -336,26 +399,30 @@ class MemberViewSet(Base, Retrieve, Update):
             user=member.user,
             session__course__id=EUFYMAKEUV_COURSE,
             session__datetime__gte=member.current_start_date,
-            attendance_status='Attended',
+            attendance_status="Attended",
         ).exists()
-            
+
         if attended_eufymakeuv:
-            logging.info('Auto-certifying EUFYMAKEUV...')
-            if utils_ldap.is_configured():   
-                utils_ldap.add_to_group(member, 'Eufymake Users')
+            logging.info("Auto-certifying EUFYMAKEUV...")
+            if utils_ldap.is_configured():
+                utils_ldap.add_to_group(member, "Eufymake Users")
             member.eufymakeuv_cert_date = utils.today_alberta_tz()
 
         member.vetted_date = utils.today_alberta_tz()
         member.save()
         return Response(200)
 
-    @action(detail=True, methods=['get'], permission_classes=[AllowMetadata | IsAdmin | IsVetter])
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[AllowMetadata | IsAdmin | IsVetter],
+    )
     def card_photo(self, request, pk=None):
         member = self.get_object()
         if not member.photo_large:
             raise Http404
         card_photo = utils.gen_card_photo(member)
-        return FileResponse(card_photo, filename='card.jpg')
+        return FileResponse(card_photo, filename="card.jpg")
 
 
 class CardViewSet(Base, Create, Retrieve, Update):
@@ -375,48 +442,58 @@ class CardViewSet(Base, Create, Retrieve, Update):
 # TODO: return nested list of sessions, limited with Prefetch:
 #       https://stackoverflow.com/a/58689019
 class CourseViewSet(Base, List, Retrieve, Create, Update):
-    permission_classes = [AllowMetadata | IsAuthenticatedOrReadOnly, IsAdminOrReadOnly | IsInstructorOrReadOnly]
+    permission_classes = [
+        AllowMetadata | IsAuthenticatedOrReadOnly,
+        IsAdminOrReadOnly | IsInstructorOrReadOnly,
+    ]
     queryset = models.Course.objects.annotate(
-        recent_date=Max('sessions__datetime'),
+        recent_date=Max("sessions__datetime"),
     ).order_by(
-        '-num_interested',
-        '-recent_date',
+        "-num_interested",
+        "-recent_date",
     )
 
     def get_serializer_class(self):
-        if self.action == 'list':
+        if self.action == "list":
             return serializers.CourseListSerializer
         else:
             return serializers.CourseDetailSerializer
 
 
 class SessionViewSet(Base, List, Retrieve, Create, Update):
-    permission_classes = [AllowMetadata | IsAuthenticatedOrReadOnly, IsAdminOrReadOnly | IsInstructorOrReadOnly]
+    permission_classes = [
+        AllowMetadata | IsAuthenticatedOrReadOnly,
+        IsAdminOrReadOnly | IsInstructorOrReadOnly,
+    ]
 
     def get_queryset(self):
-        if self.action == 'list':
+        if self.action == "list":
             week_ago = now() - datetime.timedelta(days=7)
             year_ago = now() - datetime.timedelta(days=365)
 
-            return models.Session.objects.annotate(
-                course_count=Count(
-                    'course__sessions',
-                    filter=Q(
-                        course__sessions__datetime__gte=year_ago,
+            return (
+                models.Session.objects.annotate(
+                    course_count=Count(
+                        "course__sessions",
+                        filter=Q(
+                            course__sessions__datetime__gte=year_ago,
+                        ),
                     ),
-                ),
-            ).filter(
-                datetime__gte=week_ago,
-            ).order_by(
-                '-course_count',
-                '-course_id',
-                'datetime',
+                )
+                .filter(
+                    datetime__gte=week_ago,
+                )
+                .order_by(
+                    "-course_count",
+                    "-course_id",
+                    "datetime",
+                )
             )
         else:
             return models.Session.objects.all()
 
     def get_serializer_class(self):
-        if self.action == 'list':
+        if self.action == "list":
             return serializers.SessionListSerializer
         else:
             return serializers.SessionSerializer
@@ -428,7 +505,9 @@ class SessionViewSet(Base, List, Retrieve, Create, Update):
         # ensure session datetime is at least 1 day in the future
         # before sending interest emails
         if session.datetime < now() + datetime.timedelta(days=1):
-            logging.info('Session is in the past or too soon, not sending interest emails.')
+            logging.info(
+                "Session is in the past or too soon, not sending interest emails."
+            )
             return
 
         max_students = session.max_students or 0
@@ -437,7 +516,9 @@ class SessionViewSet(Base, List, Retrieve, Create, Update):
         # ensure session has enough slots available before sending emails
         # except for the 3D printing course which often has two
         if not unlimited_students and session.course.id != 471 and max_students <= 2:
-            logging.info('Session doesn\'t have enough slots, not sending interest emails.')
+            logging.info(
+                "Session doesn't have enough slots, not sending interest emails."
+            )
             return
 
         num_emails_to_send = max_students * 3
@@ -451,58 +532,66 @@ class SessionViewSet(Base, List, Retrieve, Create, Update):
         interests = models.Interest.objects.filter(
             course=session.course,
             satisfied_by__isnull=True,
-            user__member__paused_date__isnull=True
+            user__member__paused_date__isnull=True,
         )[:num_emails_to_send]
 
         for num, interest in enumerate(interests):
-            msg = 'Sending email {} / {}...'.format(num+1, len(interests))
-            if data['request_id']: utils_stats.set_progress(data['request_id'], msg, replace=True)
+            msg = "Sending email {} / {}...".format(num + 1, len(interests))
+            if data["request_id"]:
+                utils_stats.set_progress(data["request_id"], msg, replace=True)
 
             try:
                 utils_email.send_interest_email(interest)
             except BaseException as e:
-                msg = 'Problem sending interest email: ' + str(e)
+                msg = "Problem sending interest email: " + str(e)
                 logger.exception(msg)
                 utils.alert_tanner(msg)
 
-        interest_ids = interests.values('id')
-        num_satisfied = models.Interest.objects.filter(id__in=interest_ids).update(satisfied_by=session)
+        interest_ids = interests.values("id")
+        num_satisfied = models.Interest.objects.filter(id__in=interest_ids).update(
+            satisfied_by=session
+        )
 
-        msg = 'Recounting interests...'
-        if data['request_id']: utils_stats.set_progress(data['request_id'], msg)
+        msg = "Recounting interests..."
+        if data["request_id"]:
+            utils_stats.set_progress(data["request_id"], msg)
         utils_stats.calc_num_interested()
 
-        logging.info('Satisfied %s interests.', num_satisfied)
+        logging.info("Satisfied %s interests.", num_satisfied)
 
     def generate_ical(self, session):
         cal = icalendar.Calendar()
-        cal.add('prodid', '-//Protospace//Spaceport//')
-        cal.add('version', '2.0')
+        cal.add("prodid", "-//Protospace//Spaceport//")
+        cal.add("version", "2.0")
 
         event = icalendar.Event()
-        event.add('summary', session.course.name)
-        event.add('dtstart', session.datetime)
-        event.add('dtend', session.datetime + datetime.timedelta(hours=1))
-        event.add('dtstamp', now())
+        event.add("summary", session.course.name)
+        event.add("dtstart", session.datetime)
+        event.add("dtend", session.datetime + datetime.timedelta(hours=1))
+        event.add("dtstamp", now())
 
         cal.add_component(event)
 
         return cal.to_ical()
 
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=["get"])
     def download_ical(self, request, pk=None):
         session = get_object_or_404(models.Session, id=pk)
         user = self.request.user
 
         ical_file = self.generate_ical(session).decode()
 
-        response = FileResponse(ical_file, filename='event.ics')
-        response['Content-Type'] = 'text/calendar'
-        response['Content-Disposition'] = 'attachment; filename="event.ics"'
+        response = FileResponse(ical_file, filename="event.ics")
+        response["Content-Type"] = "text/calendar"
+        response["Content-Disposition"] = 'attachment; filename="event.ics"'
 
         return response
 
-    @action(detail=True, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAuthenticated],
+    )
     def email_ical(self, request, pk=None):
         session = get_object_or_404(models.Session, id=pk)
         user = self.request.user
@@ -513,9 +602,9 @@ class SessionViewSet(Base, List, Retrieve, Create, Update):
 
         return Response(200)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def all(self, request):
-        sessions = models.Session.objects.order_by('datetime')
+        sessions = models.Session.objects.order_by("datetime")
         serializer = serializers.SessionListSerializer(sessions, many=True)
 
         result = {
@@ -528,7 +617,10 @@ class SessionViewSet(Base, List, Retrieve, Create, Update):
 
 
 class TrainingViewSet(Base, Retrieve, Create, Update):
-    permission_classes = [AllowMetadata | IsAuthenticated, IsObjOwnerOrAdmin | IsSessionInstructorOrAdmin | ReadOnly]
+    permission_classes = [
+        AllowMetadata | IsAuthenticated,
+        IsObjOwnerOrAdmin | IsSessionInstructorOrAdmin | ReadOnly,
+    ]
     serializer_class = serializers.TrainingSerializer
     queryset = models.Training.objects.all()
 
@@ -542,15 +634,15 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
     def update_cert(self, session, member, status):
         def check_attendance(requires_vetted=False):
             if requires_vetted:
-                if status == 'Attended' and member.vetted_date:
-                    logging.info('Granting certification: %s', session.course.name)
+                if status == "Attended" and member.vetted_date:
+                    logging.info("Granting certification: %s", session.course.name)
                     return utils.today_alberta_tz()
             else:
-                if status == 'Attended':
-                    logging.info('Granting certification: %s', session.course.name)
+                if status == "Attended":
+                    logging.info("Granting certification: %s", session.course.name)
                     return utils.today_alberta_tz()
 
-            logging.info('Not granting certification: %s', session.course.name)
+            logging.info("Not granting certification: %s", session.course.name)
             return None
 
         # always update cert date incase member is returning and gets recertified
@@ -571,41 +663,41 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
 
             if utils_ldap.is_configured():
                 if member.precix_cnc_cert_date:
-                    utils_ldap.add_to_group(member, 'CNC-Precix-Users')
+                    utils_ldap.add_to_group(member, "CNC-Precix-Users")
                 else:
-                    utils_ldap.remove_from_group(member, 'CNC-Precix-Users')
+                    utils_ldap.remove_from_group(member, "CNC-Precix-Users")
         elif session.course.id == 247:
             member.rabbit_cert_date = check_attendance(requires_vetted=True)
 
             if utils_ldap.is_configured():
                 if member.rabbit_cert_date:
-                    utils_ldap.add_to_group(member, 'Laser Users')
+                    utils_ldap.add_to_group(member, "Laser Users")
                 else:
-                    utils_ldap.remove_from_group(member, 'Laser Users')
+                    utils_ldap.remove_from_group(member, "Laser Users")
         elif session.course.id == 321:
             member.trotec_cert_date = check_attendance(requires_vetted=True)
 
             if utils_ldap.is_configured():
                 if member.trotec_cert_date:
-                    utils_ldap.add_to_group(member, 'Trotec Users')
+                    utils_ldap.add_to_group(member, "Trotec Users")
                 else:
-                    utils_ldap.remove_from_group(member, 'Trotec Users')
+                    utils_ldap.remove_from_group(member, "Trotec Users")
         elif session.course.id == 519:
             member.mopa_cert_date = check_attendance(requires_vetted=True)
 
             if utils_ldap.is_configured():
                 if member.mopa_cert_date:
-                    utils_ldap.add_to_group(member, 'MOPA Users')
+                    utils_ldap.add_to_group(member, "MOPA Users")
                 else:
-                    utils_ldap.remove_from_group(member, 'MOPA Users')
+                    utils_ldap.remove_from_group(member, "MOPA Users")
         elif session.course.id == 520:
             member.eufymakeuv_cert_date = check_attendance(requires_vetted=False)
-            
-            if utils_ldap.is_configured():  
+
+            if utils_ldap.is_configured():
                 if member.eufymakeuv_cert_date:
-                    utils_ldap.add_to_group(member, 'Eufymake Users')
+                    utils_ldap.add_to_group(member, "Eufymake Users")
                 else:
-                    utils_ldap.remove_from_group(member, 'Eufymake Users')
+                    utils_ldap.remove_from_group(member, "Eufymake Users")
         elif session.course.id == 447:
             member.embroidery_cert_date = check_attendance()
 
@@ -614,28 +706,46 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
     def perform_create(self, serializer):
         user = self.request.user
         data = self.request.data
-        session_id = data['session']
-        status = data['attendance_status']
+        session_id = data["session"]
+        status = data["attendance_status"]
         session = get_object_or_404(models.Session, id=session_id)
 
-        if data.get('member_id', None):
+        if data.get("member_id", None):
             if not (is_admin_director(user) or session.instructor == user):
-                raise exceptions.ValidationError(dict(non_field_errors='Not allowed to register others'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Not allowed to register others")
+                )
 
-            member = get_object_or_404(models.Member, id=data['member_id'])
+            member = get_object_or_404(models.Member, id=data["member_id"])
             user = member.user
             course_id = session.course.id
             tags = session.course.tags
 
-            if 'Protospace' not in tags and 'Event' not in tags and 'Outing' not in tags and user == session.instructor:
-                info = 'User: {}, Course: {}, date: {}, tags: {}'.format(user.username, session.course.name, session.datetime, tags)
-                msg = 'Self-register trickery detected:\n' + info + '\n' + str(data.dict())
+            if (
+                "Protospace" not in tags
+                and "Event" not in tags
+                and "Outing" not in tags
+                and user == session.instructor
+            ):
+                info = "User: {}, Course: {}, date: {}, tags: {}".format(
+                    user.username, session.course.name, session.datetime, tags
+                )
+                msg = (
+                    "Self-register trickery detected:\n"
+                    + info
+                    + "\n"
+                    + str(data.dict())
+                )
                 utils.alert_tanner(msg)
-                raise exceptions.ValidationError(dict(non_field_errors='Can\'t register the instructor.'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Can't register the instructor.")
+                )
 
             training1 = models.Training.objects.filter(user=user, session=session)
             if training1.exists():
-                raise exceptions.ValidationError(dict(non_field_errors='Already registered, refresh the page'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Already registered, refresh the page")
+                )
 
             self.update_cert(session, member, status)
 
@@ -644,67 +754,101 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
             training = models.Training.objects.filter(user=user, session=session)
 
             if training.exists():
-                raise exceptions.ValidationError(dict(non_field_errors='Already registered, refresh the page'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Already registered, refresh the page")
+                )
             if user == session.instructor:
-                raise exceptions.ValidationError(dict(non_field_errors='You are teaching this session'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="You are teaching this session")
+                )
 
-            if session.max_students and session.students.exclude(attendance_status='Withdrawn').count() >= session.max_students:
-                raise exceptions.ValidationError(dict(non_field_errors='Class is full.'))
+            if (
+                session.max_students
+                and session.students.exclude(attendance_status="Withdrawn").count()
+                >= session.max_students
+            ):
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Class is full.")
+                )
 
-            if status == 'Waiting for payment' and session.cost == 0:
-                status = 'Confirmed'
+            if status == "Waiting for payment" and session.cost == 0:
+                status = "Confirmed"
 
             serializer.save(user=user, attendance_status=status)
 
     def perform_update(self, serializer):
         user = self.request.user
         data = self.request.data
-        session_id = data['session']
-        status = data['attendance_status']
+        session_id = data["session"]
+        status = data["attendance_status"]
         session = get_object_or_404(models.Session, id=session_id)
 
-        if status == 'Waiting for payment' and session.cost == 0:
-            status = 'Confirmed'
+        if status == "Waiting for payment" and session.cost == 0:
+            status = "Confirmed"
 
         if (
-            status == 'Withdrawn'
-            and 'Protospace' not in session.course.tags
-            and 'Event' not in session.course.tags
-            and 'Outing' not in session.course.tags
+            status == "Withdrawn"
+            and "Protospace" not in session.course.tags
+            and "Event" not in session.course.tags
+            and "Outing" not in session.course.tags
             and now() + datetime.timedelta(days=1) > session.datetime
-            and not ((is_admin_director(user) or session.instructor == user) and 'student_id' in data)
+            and not (
+                (is_admin_director(user) or session.instructor == user)
+                and "student_id" in data
+            )
         ):
-            raise exceptions.ValidationError(dict(non_field_errors='Can\'t withdraw 24h before class or after. Contact instructor.'))
+            raise exceptions.ValidationError(
+                dict(
+                    non_field_errors="Can't withdraw 24h before class or after. Contact instructor."
+                )
+            )
 
         if (
-            status == 'Waiting for payment'
+            status == "Waiting for payment"
             and session.max_students
-            and session.students.exclude(attendance_status='Withdrawn').count() >= session.max_students
-            and not ((is_admin_director(user) or session.instructor == user) and 'student_id' in data)
+            and session.students.exclude(attendance_status="Withdrawn").count()
+            >= session.max_students
+            and not (
+                (is_admin_director(user) or session.instructor == user)
+                and "student_id" in data
+            )
         ):
-            raise exceptions.ValidationError(dict(non_field_errors='Class is full.'))
+            raise exceptions.ValidationError(dict(non_field_errors="Class is full."))
 
         training = serializer.save(attendance_status=status)
         member = training.user.member
 
-        if (is_admin_director(user) or session.instructor == user) and 'student_id' in data:
-            logging.info('Updating cert...')
+        if (
+            is_admin_director(user) or session.instructor == user
+        ) and "student_id" in data:
+            logging.info("Updating cert...")
             self.update_cert(session, member, status)
 
-    @action(detail=True, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated, IsSessionInstructorOrAdmin])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[
+            AllowMetadata | IsAuthenticated,
+            IsSessionInstructorOrAdmin,
+        ],
+    )
     def refund(self, request, pk=None):
         training = self.get_object()
 
         if training.paid_date is None:
-            raise exceptions.ValidationError(dict(non_field_errors='This training has not been paid for yet, so it cannot be refunded.'))
+            raise exceptions.ValidationError(
+                dict(
+                    non_field_errors="This training has not been paid for yet, so it cannot be refunded."
+                )
+            )
 
-        training.attendance_status = 'Withdrawn'
+        training.attendance_status = "Withdrawn"
         training.paid_date = None
         training.save()
 
         cost = training.session.cost
         if cost > 0:
-            memo = 'Protocoin - Refund ₱ {} for {}, session: {}, training: {}'.format(
+            memo = "Protocoin - Refund ₱ {} for {}, session: {}, training: {}".format(
                 cost,
                 training.session.course.name,
                 str(training.session.id),
@@ -715,9 +859,9 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
                 protocoin=cost,
                 amount=0,
                 number_of_membership_months=0,
-                account_type='Protocoin',
-                category='OnAcct',
-                info_source='System',
+                account_type="Protocoin",
+                category="OnAcct",
+                info_source="System",
                 memo=memo,
                 recorder=request.user,
             )
@@ -730,60 +874,169 @@ class TrainingViewSet(Base, Retrieve, Create, Update):
 class QuizViewSet(Base):
     permission_classes = [AllowMetadata | IsAuthenticated]
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def submit(self, request, pk):
         quiz = pk
         data = request.data
         user = request.user
         member = user.member
 
-        if quiz == 'sawstop':
+        if quiz == "sawstop":
             if member.wood_cert_date:
-                raise exceptions.ValidationError(dict(non_field_errors='Already certified.'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Already certified.")
+                )
 
             # TODO: check if cert requires vetting?
 
             WOOD1_COURSE = 261
-            attended_wood1 = models.Training.objects.filter(user=user, session__course__id=WOOD1_COURSE, attendance_status='Attended').exists()
+            attended_wood1 = models.Training.objects.filter(
+                user=user,
+                session__course__id=WOOD1_COURSE,
+                attendance_status="Attended",
+            ).exists()
 
             NMO_COURSE = 249
-            attended_nmo = models.Training.objects.filter(user=user, session__course__id=NMO_COURSE, attendance_status='Attended').exists() or member.orientation_date
+            attended_nmo = (
+                models.Training.objects.filter(
+                    user=user,
+                    session__course__id=NMO_COURSE,
+                    attendance_status="Attended",
+                ).exists()
+                or member.orientation_date
+            )
 
             if not attended_nmo:
-                raise exceptions.ValidationError(dict(non_field_errors='You haven\'t attended a New Member Orientation yet.'))
+                raise exceptions.ValidationError(
+                    dict(
+                        non_field_errors="You haven't attended a New Member Orientation yet."
+                    )
+                )
 
             if not attended_wood1:
-                raise exceptions.ValidationError(dict(non_field_errors='You haven\'t attended a Wood I class yet.'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="You haven't attended a Wood I class yet.")
+                )
 
-            if data.dict() != {'agree1': 'true', 'agree2': 'true', 'agree3': 'true', 'material1': 'true', 'material2': 'false', 'material3': 'true', 'material4': 'true', 'material5': 'true', 'material6': 'true', 'material7': 'true', 'bypass1': 'false', 'bypass2': 'false', 'bypass3': 'true', 'bypass4': 'true', 'bypass5': 'true', 'tested1': 'true', 'tested2': 'false', 'tested3': 'false', 'tested4': 'false', 'tested5': 'true', 'tested6': 'true', 'never1': 'false', 'never2': 'true', 'never3': 'false', 'never4': 'true', 'never5': 'true', 'never6': 'false', 'led1': 'true', 'led2': 'false', 'led3': 'false', 'spin1': 'false', 'spin2': 'true', 'spin3': 'false', 'spin4': 'false', 'tape1': 'true', 'tape2': 'false'}:
-                raise exceptions.ValidationError(dict(non_field_errors='At least one answer is incorrect.'))
+            if data.dict() != {
+                "agree1": "true",
+                "agree2": "true",
+                "agree3": "true",
+                "material1": "true",
+                "material2": "false",
+                "material3": "true",
+                "material4": "true",
+                "material5": "true",
+                "material6": "true",
+                "material7": "true",
+                "bypass1": "false",
+                "bypass2": "false",
+                "bypass3": "true",
+                "bypass4": "true",
+                "bypass5": "true",
+                "tested1": "true",
+                "tested2": "false",
+                "tested3": "false",
+                "tested4": "false",
+                "tested5": "true",
+                "tested6": "true",
+                "never1": "false",
+                "never2": "true",
+                "never3": "false",
+                "never4": "true",
+                "never5": "true",
+                "never6": "false",
+                "led1": "true",
+                "led2": "false",
+                "led3": "false",
+                "spin1": "false",
+                "spin2": "true",
+                "spin3": "false",
+                "spin4": "false",
+                "tape1": "true",
+                "tape2": "false",
+            }:
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="At least one answer is incorrect.")
+                )
 
-            logging.info('Granting quiz certification: %s', quiz)
+            logging.info("Granting quiz certification: %s", quiz)
 
             member.wood_cert_date = utils.today_alberta_tz()
             member.save()
 
-        elif quiz == 'scanner':
+        elif quiz == "scanner":
             if member.scanner_cert_date:
-                raise exceptions.ValidationError(dict(non_field_errors='Already certified.'))
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="Already certified.")
+                )
 
             NMO_COURSE = 249
-            attended_nmo = models.Training.objects.filter(user=user, session__course__id=NMO_COURSE, attendance_status='Attended').exists() or member.orientation_date
+            attended_nmo = (
+                models.Training.objects.filter(
+                    user=user,
+                    session__course__id=NMO_COURSE,
+                    attendance_status="Attended",
+                ).exists()
+                or member.orientation_date
+            )
 
             if not attended_nmo:
-                raise exceptions.ValidationError(dict(non_field_errors='You haven\'t attended a New Member Orientation yet.'))
+                raise exceptions.ValidationError(
+                    dict(
+                        non_field_errors="You haven't attended a New Member Orientation yet."
+                    )
+                )
 
-            if data.dict() != {'agree1': 'true', 'value1': 'false', 'value2': 'false', 'value3': 'true', 'value4': 'false', 'before1': 'false', 'before2': 'true', 'before3': 'false', 'before4': 'false', 'validate1': 'false', 'validate2': 'false', 'validate3': 'true', 'validate4': 'false', 'items1': 'false', 'items2': 'false', 'items3': 'true', 'items4': 'false', 'location1': 'true', 'location2': 'false', 'location3': 'false', 'location4': 'false', 'damage1': 'false', 'damage2': 'true', 'damage3': 'false', 'compliance1': 'true', 'compliance2': 'false', 'compliance3': 'false', 'compliance4': 'false', 'return1': 'false', 'return2': 'false', 'return3': 'false', 'return4': 'true', 'access1': 'false', 'access2': 'true', 'access3': 'false', 'access4': 'false'}:
-                raise exceptions.ValidationError(dict(non_field_errors='At least one answer is incorrect.'))
+            if data.dict() != {
+                "agree1": "true",
+                "value1": "false",
+                "value2": "false",
+                "value3": "true",
+                "value4": "false",
+                "before1": "false",
+                "before2": "true",
+                "before3": "false",
+                "before4": "false",
+                "validate1": "false",
+                "validate2": "false",
+                "validate3": "true",
+                "validate4": "false",
+                "items1": "false",
+                "items2": "false",
+                "items3": "true",
+                "items4": "false",
+                "location1": "true",
+                "location2": "false",
+                "location3": "false",
+                "location4": "false",
+                "damage1": "false",
+                "damage2": "true",
+                "damage3": "false",
+                "compliance1": "true",
+                "compliance2": "false",
+                "compliance3": "false",
+                "compliance4": "false",
+                "return1": "false",
+                "return2": "false",
+                "return3": "false",
+                "return4": "true",
+                "access1": "false",
+                "access2": "true",
+                "access3": "false",
+                "access4": "false",
+            }:
+                raise exceptions.ValidationError(
+                    dict(non_field_errors="At least one answer is incorrect.")
+                )
 
-            logging.info('Granting quiz certification: %s', quiz)
+            logging.info("Granting quiz certification: %s", quiz)
 
             member.scanner_cert_date = utils.today_alberta_tz()
             member.save()
 
         else:
-            raise exceptions.ValidationError(dict(non_field_errors='Unknown quiz.'))
-
+            raise exceptions.ValidationError(dict(non_field_errors="Unknown quiz."))
 
         return Response(200)
 
@@ -794,52 +1047,52 @@ class TransactionViewSet(Base, List, Create, Retrieve, Update):
 
     def get_queryset(self):
         queryset = models.Transaction.objects
-        month = self.request.query_params.get('month', '')
-        date = self.request.query_params.get('date', '')
-        member_id = self.request.query_params.get('member_id', '')
-        exclude_paypal = self.request.query_params.get('exclude_paypal', '') == 'true'
-        exclude_snacks = self.request.query_params.get('exclude_snacks', '') == 'true'
-        exclude_dues = self.request.query_params.get('exclude_dues', '') == 'true'
+        month = self.request.query_params.get("month", "")
+        date = self.request.query_params.get("date", "")
+        member_id = self.request.query_params.get("member_id", "")
+        exclude_paypal = self.request.query_params.get("exclude_paypal", "") == "true"
+        exclude_snacks = self.request.query_params.get("exclude_snacks", "") == "true"
+        exclude_dues = self.request.query_params.get("exclude_dues", "") == "true"
 
-        if self.action == 'list':
+        if self.action == "list":
             if month:
                 try:
-                    dt = datetime.datetime.strptime(month, '%Y-%m')
+                    dt = datetime.datetime.strptime(month, "%Y-%m")
                 except ValueError:
-                    raise exceptions.ValidationError(dict(month='Should be YYYY-MM.'))
+                    raise exceptions.ValidationError(dict(month="Should be YYYY-MM."))
                 queryset = queryset.filter(date__year=dt.year)
                 queryset = queryset.filter(date__month=dt.month)
-                queryset = queryset.exclude(category='Memberships:Fake Months')
+                queryset = queryset.exclude(category="Memberships:Fake Months")
             elif date:
                 try:
-                    dt = datetime.datetime.strptime(date, '%Y-%m-%d')
+                    dt = datetime.datetime.strptime(date, "%Y-%m-%d")
                 except ValueError:
-                    raise exceptions.ValidationError(dict(date='Should be YYYY-MM-DD.'))
+                    raise exceptions.ValidationError(dict(date="Should be YYYY-MM-DD."))
                 queryset = queryset.filter(date__year=dt.year)
                 queryset = queryset.filter(date__month=dt.month)
                 queryset = queryset.filter(date__day=dt.day)
-                queryset = queryset.exclude(category='Memberships:Fake Months')
+                queryset = queryset.exclude(category="Memberships:Fake Months")
             else:
                 queryset = queryset.exclude(report_type__isnull=True)
-                queryset = queryset.exclude(report_type='')
+                queryset = queryset.exclude(report_type="")
 
             if member_id:
                 queryset = queryset.filter(user__member__id=member_id)
 
             if exclude_paypal:
-                queryset = queryset.exclude(account_type='PayPal')
+                queryset = queryset.exclude(account_type="PayPal")
 
             if exclude_snacks:
-                queryset = queryset.exclude(category='Snacks')
+                queryset = queryset.exclude(category="Snacks")
 
             if exclude_dues:
-                queryset = queryset.exclude(category='Membership')
-            return queryset.order_by('-date', '-id')
+                queryset = queryset.exclude(category="Membership")
+            return queryset.order_by("-date", "-id")
         else:
             return queryset.all()
 
     def retally_membership(self):
-        member_id = self.request.data['member_id']
+        member_id = self.request.data["member_id"]
         member = get_object_or_404(models.Member, id=member_id)
         utils.tally_membership_months(member)
 
@@ -872,28 +1125,47 @@ class TransactionViewSet(Base, List, Create, Retrieve, Update):
             raise exceptions.PermissionDenied()
         return super().list(request)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def summary(self, request):
         txs = models.Transaction.objects
-        month = self.request.query_params.get('month', '')
+        month = self.request.query_params.get("month", "")
 
         try:
-            dt = datetime.datetime.strptime(month, '%Y-%m')
+            dt = datetime.datetime.strptime(month, "%Y-%m")
         except ValueError:
-            raise exceptions.ValidationError(dict(month='Should be YYYY-MM.'))
+            raise exceptions.ValidationError(dict(month="Should be YYYY-MM."))
 
         txs = txs.filter(date__year=dt.year)
         txs = txs.filter(date__month=dt.month)
-        txs = txs.exclude(category='Memberships:Fake Months')
+        txs = txs.exclude(category="Memberships:Fake Months")
 
         result = []
 
-        for category in ['Membership', 'Snacks', 'OnAcct', 'Donation', 'Consumables', 'Purchases', 'Reimburse']:
-            result.append(dict(
-                category = category,
-                dollar = txs.filter(category=category).aggregate(Sum('amount'))['amount__sum'] or 0,
-                protocoin = -1 * (txs.filter(category=category).aggregate(Sum('protocoin'))['protocoin__sum'] or 0),
-            ))
+        for category in [
+            "Membership",
+            "Snacks",
+            "OnAcct",
+            "Donation",
+            "Consumables",
+            "Purchases",
+            "Reimburse",
+        ]:
+            result.append(
+                dict(
+                    category=category,
+                    dollar=txs.filter(category=category).aggregate(Sum("amount"))[
+                        "amount__sum"
+                    ]
+                    or 0,
+                    protocoin=-1
+                    * (
+                        txs.filter(category=category).aggregate(Sum("protocoin"))[
+                            "protocoin__sum"
+                        ]
+                        or 0
+                    ),
+                )
+            )
 
         return Response(result)
 
@@ -915,30 +1187,33 @@ class PingView(views.APIView):
 
 class DoorViewSet(viewsets.ViewSet, List):
     def list(self, request):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.DOOR_API_TOKEN and auth_token != 'Bearer ' + secrets.DOOR_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if secrets.DOOR_API_TOKEN and auth_token != "Bearer " + secrets.DOOR_API_TOKEN:
             raise exceptions.PermissionDenied()
 
-        cards = models.Card.objects.filter(active_status='card_active')
+        cards = models.Card.objects.filter(active_status="card_active")
         active_member_cards = {}
 
         for card in cards:
             member = card.user.member
-            if member.paused_date: continue
-            if not member.vetted_date: continue
-            if not member.is_allowed_entry: continue
+            if member.paused_date:
+                continue
+            if not member.vetted_date:
+                continue
+            if not member.is_allowed_entry:
+                continue
 
-            active_member_cards[card.card_number] = '{} ({})'.format(
-                member.preferred_name + ' ' + member.last_name[0],
+            active_member_cards[card.card_number] = "{} ({})".format(
+                member.preferred_name + " " + member.last_name[0],
                 member.id,
             )
 
         return Response(active_member_cards)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def seen(self, request, pk=None):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.DOOR_API_TOKEN and auth_token != 'Bearer ' + secrets.DOOR_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if secrets.DOOR_API_TOKEN and auth_token != "Bearer " + secrets.DOOR_API_TOKEN:
             raise exceptions.PermissionDenied()
 
         card = get_object_or_404(models.Card, card_number=pk)
@@ -946,94 +1221,125 @@ class DoorViewSet(viewsets.ViewSet, List):
         card.save()
 
         member = card.user.member
-        t = utils.now_alberta_tz().strftime('%Y-%m-%d %H:%M:%S, %a %I:%M %p')
-        logger.info('Scan - Time: {} | Name: {} {} ({})'.format(t, member.preferred_name, member.last_name, member.id))
+        t = utils.now_alberta_tz().strftime("%Y-%m-%d %H:%M:%S, %a %I:%M %p")
+        logger.info(
+            "Scan - Time: {} | Name: {} {} ({})".format(
+                t, member.preferred_name, member.last_name, member.id
+            )
+        )
 
         last_scan = dict(
             time=time.time(),
             member_id=member.id,
             first_name=member.preferred_name,
         )
-        cache.set('last_scan', last_scan)
+        cache.set("last_scan", last_scan)
 
         utils_stats.calc_card_scans()
 
-        utils.mqtt_publish('spaceport/door/scan', json.dumps(last_scan))
+        utils.mqtt_publish("spaceport/door/scan", json.dumps(last_scan))
 
         return Response(200)
 
 
 class LockoutViewSet(viewsets.ViewSet, List):
     def list(self, request):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.DOOR_API_TOKEN and auth_token != 'Bearer ' + secrets.DOOR_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if secrets.DOOR_API_TOKEN and auth_token != "Bearer " + secrets.DOOR_API_TOKEN:
             raise exceptions.PermissionDenied()
 
-        cards = models.Card.objects.filter(active_status='card_active')
+        cards = models.Card.objects.filter(active_status="card_active")
         active_member_cards = {}
 
         for card in cards:
             member = card.user.member
-            if member.paused_date: continue
-            if not member.is_allowed_entry: continue
+            if member.paused_date:
+                continue
+            if not member.is_allowed_entry:
+                continue
 
             authorization = {}
-            authorization['id'] = member.id
-            authorization['name'] = member.preferred_name + ' ' + member.last_name
-            authorization['common'] = bool(member.orientation_date or member.vetted_date)
-            authorization['lathe'] = bool(member.lathe_cert_date) and authorization['common']
-            authorization['mill'] = bool(member.mill_cert_date) and authorization['common']
-            authorization['wood'] = bool(member.wood_cert_date) and authorization['common']
-            authorization['wood2'] = bool(member.wood2_cert_date) and authorization['common']
-            authorization['cnc'] = bool(member.tormach_cnc_cert_date) and authorization['common']
-            authorization['tormach_cnc'] = bool(member.tormach_cnc_cert_date) and authorization['common']
-            authorization['precix_cnc'] = bool(member.precix_cnc_cert_date) and authorization['common']
-            authorization['embroidery'] = bool(member.embroidery_cert_date) and authorization['common']
-            authorization['scanner'] = bool(member.scanner_cert_date) and authorization['common']
+            authorization["id"] = member.id
+            authorization["name"] = member.preferred_name + " " + member.last_name
+            authorization["common"] = bool(
+                member.orientation_date or member.vetted_date
+            )
+            authorization["lathe"] = (
+                bool(member.lathe_cert_date) and authorization["common"]
+            )
+            authorization["mill"] = (
+                bool(member.mill_cert_date) and authorization["common"]
+            )
+            authorization["wood"] = (
+                bool(member.wood_cert_date) and authorization["common"]
+            )
+            authorization["wood2"] = (
+                bool(member.wood2_cert_date) and authorization["common"]
+            )
+            authorization["cnc"] = (
+                bool(member.tormach_cnc_cert_date) and authorization["common"]
+            )
+            authorization["tormach_cnc"] = (
+                bool(member.tormach_cnc_cert_date) and authorization["common"]
+            )
+            authorization["precix_cnc"] = (
+                bool(member.precix_cnc_cert_date) and authorization["common"]
+            )
+            authorization["embroidery"] = (
+                bool(member.embroidery_cert_date) and authorization["common"]
+            )
+            authorization["scanner"] = (
+                bool(member.scanner_cert_date) and authorization["common"]
+            )
 
             active_member_cards[card.card_number] = authorization
 
         return Response(active_member_cards)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def authorize(self, request, pk=None):
-        #auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        #if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.DOOR_API_TOKEN:
+        # auth_token = request.META.get('HTTP_AUTHORIZATION', '')
+        # if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.DOOR_API_TOKEN:
         #    raise exceptions.PermissionDenied()
 
         card = get_object_or_404(models.Card, card_number=pk)
         user = card.user
         member = user.member
-        name = member.preferred_name + ' ' + member.last_name
+        name = member.preferred_name + " " + member.last_name
 
-        if 'cert' not in request.data:
-            raise exceptions.ValidationError(dict(cert='This field is required.'))
+        if "cert" not in request.data:
+            raise exceptions.ValidationError(dict(cert="This field is required."))
 
-        cert = request.data['cert']
+        cert = request.data["cert"]
 
-        logging.info('Lockout authorization requested by: %s (%s), cert: %s', name, member.id, cert)
+        logging.info(
+            "Lockout authorization requested by: %s (%s), cert: %s",
+            name,
+            member.id,
+            cert,
+        )
 
         if member.paused_date:
-            logging.info('    Denying, member not active.')
+            logging.info("    Denying, member not active.")
             raise exceptions.PermissionDenied()
 
         if not member.is_allowed_entry:
-            logging.info('    Denying, member not allowed entry.')
+            logging.info("    Denying, member not allowed entry.")
             raise exceptions.PermissionDenied()
 
         if not member.orientation_date:
-            logging.info('    Denying, member hasn\'t done NMO.')
+            logging.info("    Denying, member hasn't done NMO.")
             raise exceptions.PermissionDenied()
 
-        if cert == 'scanner':
+        if cert == "scanner":
             if not member.scanner_cert_date:
-                logging.info('    Denying, member not certified.')
+                logging.info("    Denying, member not certified.")
                 raise exceptions.PermissionDenied()
         else:
-            logging.info('    Denying, certificate not found.')
+            logging.info("    Denying, certificate not found.")
             raise Http404
 
-        logging.info('    Approving authorization.')
+        logging.info("    Approving authorization.")
         return Response(200)
 
 
@@ -1042,7 +1348,7 @@ class IpnView(views.APIView):
         try:
             utils_paypal.process_paypal_ipn(request.data)
         except BaseException as e:
-            logger.exception('IPN route - {} - {}'.format(e.__class__.__name__, str(e)))
+            logger.exception("IPN route - {} - {}".format(e.__class__.__name__, str(e)))
             return HttpResponseServerError()
 
         return Response(200)
@@ -1057,16 +1363,16 @@ class StatsViewSet(viewsets.ViewSet, List):
 
         user = self.request.user
         if not user.is_authenticated:
-            stats.pop('alarm', None)
-            stats.pop('autoscan', None)
+            stats.pop("alarm", None)
+            stats.pop("autoscan", None)
         elif not is_admin_director(user):
-            stats.pop('autoscan', None)
+            stats.pop("autoscan", None)
 
-        stats['at_protospace'] = utils.is_request_from_protospace(request)
+        stats["at_protospace"] = utils.is_request_from_protospace(request)
 
         return Response(stats)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def extras(self, request):
         extras_keys = utils_stats.EXTRAS.keys()
         cached_stats = cache.get_many(extras_keys)
@@ -1074,50 +1380,49 @@ class StatsViewSet(viewsets.ViewSet, List):
         extras.update(cached_stats)
         return Response(extras)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def progress(self, request):
         try:
-            request_id = request.query_params['request_id']
+            request_id = request.query_params["request_id"]
             return Response(utils_stats.get_progress(request_id))
         except KeyError:
-            raise exceptions.ValidationError(dict(request_id='This field is required.'))
+            raise exceptions.ValidationError(dict(request_id="This field is required."))
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def sign(self, request):
         try:
-            sign = request.data['sign'][:500]
+            sign = request.data["sign"][:500]
 
-            sign = sign.replace('‘', '\'').replace('’', '\'')
-            sign = sign.replace('“', '"').replace('”', '"')
-            sign = sign.replace('…', '...')
+            sign = sign.replace("‘", "'").replace("’", "'")
+            sign = sign.replace("“", '"').replace("”", '"')
+            sign = sign.replace("…", "...")
 
-            if sign.startswith('https://') or sign.startswith('http://'):
-                cache.set('link', sign)
+            if sign.startswith("https://") or sign.startswith("http://"):
+                cache.set("link", sign)
             else:
-                cache.set('sign', sign)
-                cache.set('vestaboard', sign)
+                cache.set("sign", sign)
+                cache.set("vestaboard", sign)
 
             return Response(200)
         except KeyError:
-            raise exceptions.ValidationError(dict(sign='This field is required.'))
+            raise exceptions.ValidationError(dict(sign="This field is required."))
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def vestaboard(self, request):
         try:
-            data = request.data['vestaboard'][:500]
+            data = request.data["vestaboard"][:500]
 
-            data = data.replace('‘', '\'').replace('’', '\'')
-            data = data.replace('“', '"').replace('”', '"')
-            data = data.replace('…', '...')
+            data = data.replace("‘", "'").replace("’", "'")
+            data = data.replace("“", '"').replace("”", '"')
+            data = data.replace("…", "...")
 
-            cache.set('vestaboard', data)
+            cache.set("vestaboard", data)
 
             return Response(200)
         except KeyError:
-            raise exceptions.ValidationError(dict(vestaboard='This field is required.'))
+            raise exceptions.ValidationError(dict(vestaboard="This field is required."))
 
-
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def alarm(self, request):
         # Sample messages:
         # {'data': 'Connected'}
@@ -1132,120 +1437,125 @@ class StatsViewSet(viewsets.ViewSet, List):
         # {'data': 'Disarmed: Partition 1'}
         # {'data': 'Disarmed: Partition 2'}
 
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.ALARM_API_TOKEN and auth_token != 'Bearer ' + secrets.ALARM_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if (
+            secrets.ALARM_API_TOKEN
+            and auth_token != "Bearer " + secrets.ALARM_API_TOKEN
+        ):
             raise exceptions.PermissionDenied()
 
         try:
-            data = str(request.data['data'])
+            data = str(request.data["data"])
         except KeyError:
-            raise exceptions.ValidationError(dict(data='This field is required.'))
+            raise exceptions.ValidationError(dict(data="This field is required."))
 
-        logging.info('Alarm data: %s', data)
+        logging.info("Alarm data: %s", data)
 
         state = None
-        if data.startswith('Armed'):
-            state = 'Armed'
-        elif data.startswith('Disarmed'):
-            state = 'Disarmed'
-        elif data.startswith('Exit delay in progress'):
-            state = 'Exit delay'
-        elif data.startswith('Alarm'):
-            state = 'TRIGGERED!'
+        if data.startswith("Armed"):
+            state = "Armed"
+        elif data.startswith("Disarmed"):
+            state = "Disarmed"
+        elif data.startswith("Exit delay in progress"):
+            state = "Exit delay"
+        elif data.startswith("Alarm"):
+            state = "TRIGGERED!"
 
         if state:
-            logging.info('Setting alarm status to: %s', state)
+            logging.info("Setting alarm status to: %s", state)
             alarm = dict(time=time.time(), data=state)
-            cache.set('alarm', alarm)
+            cache.set("alarm", alarm)
 
         return Response(200)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def track(self, request):
-        if 'name' not in request.data:
-            raise exceptions.ValidationError(dict(name='This field is required.'))
+        if "name" not in request.data:
+            raise exceptions.ValidationError(dict(name="This field is required."))
 
-        if 'username' not in request.data:
-            raise exceptions.ValidationError(dict(username='This field is required.'))
+        if "username" not in request.data:
+            raise exceptions.ValidationError(dict(username="This field is required."))
 
-        track = cache.get('track', {})
+        track = cache.get("track", {})
 
-        devicename = request.data['name']
-        username = request.data['username'].lower()
-        first_name = username.split('.')[0].title()
+        devicename = request.data["name"]
+        username = request.data["username"].lower()
+        first_name = username.split(".")[0].title()
 
         track[devicename] = dict(
             time=time.time(),
             username=username,
             first_name=first_name,
         )
-        cache.set('track', track)
+        cache.set("track", track)
 
         return Response(200)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def autoscan(self, request):
-        if 'autoscan' not in request.data:
-            raise exceptions.ValidationError(dict(autoscan='This field is required.'))
+        if "autoscan" not in request.data:
+            raise exceptions.ValidationError(dict(autoscan="This field is required."))
 
-        cache.set('autoscan', request.data['autoscan'])
+        cache.set("autoscan", request.data["autoscan"])
         return Response(200)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def garden(self, request):
-        if 'photo' not in request.data:
-            raise exceptions.ValidationError(dict(photo='This field is required.'))
+        if "photo" not in request.data:
+            raise exceptions.ValidationError(dict(photo="This field is required."))
 
-        photo = request.data['photo']
+        photo = request.data["photo"]
         medium, large = utils.process_garden_image(photo)
 
-        logging.debug('Wrote garden images to %s and %s', medium, large)
+        logging.debug("Wrote garden images to %s and %s", medium, large)
 
         return Response(200)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def printer3d(self, request, pk=None):
-        printer3d = cache.get('printer3d', {})
+        printer3d = cache.get("printer3d", {})
         devicename = pk
 
-        if devicename.startswith('ord'):
-            status = request.data['result']['status']
+        if devicename.startswith("ord"):
+            status = request.data["result"]["status"]
             printer3d[devicename] = dict(
-                progress=int(status['display_status']['progress'] * 100),
-                #filename=status['print_stats']['filename'],
-                state=status['idle_timeout']['state'],
+                progress=int(status["display_status"]["progress"] * 100),
+                # filename=status['print_stats']['filename'],
+                state=status["idle_timeout"]["state"],
             )
-        elif devicename.startswith('p1s'):
+        elif devicename.startswith("p1s"):
             printer3d[devicename] = request.data
-        elif devicename == 'prusa_xl':
+        elif devicename == "prusa_xl":
             printer3d[devicename] = request.data
 
-        cache.set('printer3d', printer3d)
+        cache.set("printer3d", printer3d)
 
         return Response(200)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def scanner3d(self, request, pk=None):
-        scanner3d = cache.get('scanner3d', {})
+        scanner3d = cache.get("scanner3d", {})
         devicename = pk
 
-        if devicename.startswith('raptorx1'):
-            if 'status' not in request.data:
-                raise exceptions.ValidationError(dict(status='This field is required.'))
+        if devicename.startswith("raptorx1"):
+            if "status" not in request.data:
+                raise exceptions.ValidationError(dict(status="This field is required."))
 
-            if 'card_number' not in request.data:
-                raise exceptions.ValidationError(dict(card_number='This field is required.'))
+            if "card_number" not in request.data:
+                raise exceptions.ValidationError(
+                    dict(card_number="This field is required.")
+                )
 
-            status = request.data['status']
-            card_number = request.data['card_number']
+            status = request.data["status"]
+            card_number = request.data["card_number"]
             card = get_object_or_404(models.Card, card_number=card_number)
             user = card.user
             username = user.username
             first_name = user.member.preferred_name
 
             STATUSES = {
-                'FREE': 'Free',
-                'IN_USE': 'In Use',
+                "FREE": "Free",
+                "IN_USE": "In Use",
             }
 
             scanner3d[devicename] = dict(
@@ -1255,93 +1565,97 @@ class StatsViewSet(viewsets.ViewSet, List):
                 status=STATUSES[status],
             )
 
-        cache.set('scanner3d', scanner3d)
+        cache.set("scanner3d", scanner3d)
 
         return Response(200)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def solar_data(self, request):
-        solar = cache.get('solar', {})
+        solar = cache.get("solar", {})
 
-        if 'user' not in request.data:
-            raise exceptions.ValidationError(dict(user='This field is required.'))
+        if "user" not in request.data:
+            raise exceptions.ValidationError(dict(user="This field is required."))
 
-        if 'power' not in request.data:
-            raise exceptions.ValidationError(dict(power='This field is required.'))
+        if "power" not in request.data:
+            raise exceptions.ValidationError(dict(power="This field is required."))
 
-        user = request.data['user']
-        power = request.data['power']
+        user = request.data["user"]
+        power = request.data["power"]
 
-        if 'users' not in solar:
-            solar['users'] = {}
+        if "users" not in solar:
+            solar["users"] = {}
 
-        solar['users'][user] = dict(power=int(power), time=time.time())
+        solar["users"][user] = dict(power=int(power), time=time.time())
 
         total = 0
-        for solar_user in solar['users'].values():
-            if time.time() - solar_user['time'] < 1800:
-                total += solar_user['power']
-        solar['total'] = total
+        for solar_user in solar["users"].values():
+            if time.time() - solar_user["time"] < 1800:
+                total += solar_user["power"]
+        solar["total"] = total
 
-        cache.set('solar', solar)
+        cache.set("solar", solar)
 
         return Response(200)
 
-    @action(detail=False, methods=['get', 'post'])
+    @action(detail=False, methods=["get", "post"])
     def balloon_data(self, request):
-        if request.method == 'POST':
+        if request.method == "POST":
             try:
-                data = request.data['data']
-                cache.set('balloon_data', data)
+                data = request.data["data"]
+                cache.set("balloon_data", data)
 
                 try:
                     protoballoon = dict(last={})
-                    protoballoon['last'] = data['positions'][0]
-                    cache.set('protoballoon', protoballoon)
+                    protoballoon["last"] = data["positions"][0]
+                    cache.set("protoballoon", protoballoon)
                 except:
                     pass
 
                 return Response(200)
             except KeyError:
-                raise exceptions.ValidationError(dict(data='This field is required.'))
+                raise exceptions.ValidationError(dict(data="This field is required."))
         else:  # GET
-            data = cache.get('balloon_data', dict(stats={}, positions=[]))
+            data = cache.get("balloon_data", dict(stats={}, positions=[]))
             return Response(data)
 
 
 class DrawingViewSet(Base, List, Create, Update):
     permission_classes = [IsAuthenticatedOrReadOnly]
-    queryset = models.Drawing.objects.all().order_by('-id')
+    queryset = models.Drawing.objects.all().order_by("-id")
     serializer_class = serializers.DrawingSerializer
 
     def perform_create(self, serializer):
-        if 'image' not in self.request.data:
-            raise exceptions.ValidationError(dict(image='This field is required.'))
+        if "image" not in self.request.data:
+            raise exceptions.ValidationError(dict(image="This field is required."))
 
-        image_data_url = self.request.data['image']
-        STATIC_FOLDER = 'data/static/'
+        image_data_url = self.request.data["image"]
+        STATIC_FOLDER = "data/static/"
 
         try:
             # remove data url prefix and decode
-            _header, encoded = image_data_url.split(';base64,', 1)
+            _header, encoded = image_data_url.split(";base64,", 1)
             decoded_image = base64.b64decode(encoded)
             image_stream = io.BytesIO(decoded_image)
             pic = Image.open(image_stream)
         except (ValueError, binascii.Error, OSError):
-            raise serializers.ValidationError(dict(non_field_errors='Invalid image file.'))
+            raise serializers.ValidationError(
+                dict(non_field_errors="Invalid image file.")
+            )
 
-        logging.debug('Detected format: %s', pic.format)
+        logging.debug("Detected format: %s", pic.format)
 
-        if pic.format == 'PNG':
-            ext = '.png'
+        if pic.format == "PNG":
+            ext = ".png"
         else:
-            raise serializers.ValidationError(dict(non_field_errors='Image must be a png.'))
+            raise serializers.ValidationError(
+                dict(non_field_errors="Image must be a png.")
+            )
 
-        png_header = base64.b64decode('UF9TX0RfQw==').decode('utf-8')
+        png_header = base64.b64decode("UF9TX0RfQw==").decode("utf-8")
 
         try:
-            pic = pic.convert('RGBA')
-            extracted_header = ''
+            pic = pic.convert("RGBA")
+            extracted_header = ""
             for i in range(len(png_header)):
                 _r, _g, _b, a = pic.getpixel((i, 0))
                 extracted_header += chr(a)
@@ -1353,21 +1667,23 @@ class DrawingViewSet(Base, List, Create, Update):
                 r, g, b, _a = pic.getpixel((i, 0))
                 pic.putpixel((i, 0), (r, g, b, 255))
         except (IndexError, TypeError, ValueError):
-            raise serializers.ValidationError(dict(non_field_errors='Invalid png file.'))
+            raise serializers.ValidationError(
+                dict(non_field_errors="Invalid png file.")
+            )
 
         owner = self.request.user if self.request.user.is_authenticated else None
         drawing = serializer.save(owner=owner)
 
         pic = ImageOps.exif_transpose(pic)
 
-        filename = 'drawing' + str(drawing.id).zfill(6) + ext
+        filename = "drawing" + str(drawing.id).zfill(6) + ext
         pic.save(STATIC_FOLDER + filename)
-        pic.save(STATIC_FOLDER + 'drawing.png')
+        pic.save(STATIC_FOLDER + "drawing.png")
 
         drawing.filename = filename
         drawing.save()
 
-        utils.mqtt_publish('spaceport/drawing/new', filename)
+        utils.mqtt_publish("spaceport/drawing/new", filename)
 
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -1389,10 +1705,12 @@ class MemberCountViewSet(Base, List):
     def get_queryset(self):
         return models.StatsMemberCount.objects.all()[::3]
 
+
 class SignupCountViewSet(Base, List):
     pagination_class = None
     queryset = models.StatsSignupCount.objects.all()
     serializer_class = serializers.SignupCountSerializer
+
 
 class SpaceActivityViewSet(Base, List):
     pagination_class = None
@@ -1402,30 +1720,30 @@ class SpaceActivityViewSet(Base, List):
 
 class BackupView(views.APIView):
     def get(self, request):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        auth_token = auth_token.replace('Bearer ', '')
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        auth_token = auth_token.replace("Bearer ", "")
 
         backup_user = secrets.BACKUP_TOKENS.get(auth_token, None)
 
         if backup_user:
-            logger.info('Backup - User: ' + backup_user['name'])
-            backup_path = cache.get(backup_user['cache_key'], None)
+            logger.info("Backup - User: " + backup_user["name"])
+            backup_path = cache.get(backup_user["cache_key"], None)
 
             if not backup_path:
-                logger.error('Backup not found')
+                logger.error("Backup not found")
                 raise Http404
 
             if str(now().date()) not in backup_path:
                 # sanity check - make sure it's actually today's backup
-                msg = 'Today\'s backup not ready yet'
+                msg = "Today's backup not ready yet"
                 logger.error(msg)
                 return Response(msg, status=503)
 
-            backup_url = 'https://static.{}/backups/{}'.format(
+            backup_url = "https://static.{}/backups/{}".format(
                 settings.PRODUCTION_HOST,
                 backup_path,
             )
-            cache.set(backup_user['name'], datetime.datetime.now())
+            cache.set(backup_user["name"], datetime.datetime.now())
 
             return redirect(backup_url)
         elif auth_token:
@@ -1433,17 +1751,19 @@ class BackupView(views.APIView):
         else:
             backup_stats = []
             for backup_user in secrets.BACKUP_TOKENS.values():
-                download_time = cache.get(backup_user['name'], None)
+                download_time = cache.get(backup_user["name"], None)
                 if download_time:
                     time_delta = datetime.datetime.now() - download_time
                     less_than_24h = bool(time_delta.days == 0)
                 else:
                     less_than_24h = False
-                backup_stats.append(dict(
-                    backup_user=backup_user['name'],
-                    download_time=download_time,
-                    less_than_24h=less_than_24h,
-                ))
+                backup_stats.append(
+                    dict(
+                        backup_user=backup_user["name"],
+                        download_time=download_time,
+                        less_than_24h=less_than_24h,
+                    )
+                )
             return Response(backup_stats)
 
 
@@ -1452,24 +1772,24 @@ class PasteView(views.APIView):
 
     def get(self, request):
         if request.user.id == 9:
-            key = 'special_paste'
-            logging.info('Using special paste for a special someone.')
+            key = "special_paste"
+            logging.info("Using special paste for a special someone.")
         else:
-            key = 'paste'
+            key = "paste"
 
-        return Response(dict(paste=cache.get(key, '')))
+        return Response(dict(paste=cache.get(key, "")))
 
     def post(self, request):
-        if 'paste' in request.data:
+        if "paste" in request.data:
             if request.user.id == 9:
-                key = 'special_paste'
-                logging.info('Using special paste for a special someone.')
+                key = "special_paste"
+                logging.info("Using special paste for a special someone.")
             else:
-                key = 'paste'
-            cache.set(key, request.data['paste'][:20000])
-            return Response(dict(paste=cache.get(key, '')))
+                key = "paste"
+            cache.set(key, request.data["paste"][:20000])
+            return Response(dict(paste=cache.get(key, "")))
         else:
-            raise exceptions.ValidationError(dict(paste='This field is required.'))
+            raise exceptions.ValidationError(dict(paste="This field is required."))
 
 
 class HistoryViewSet(Base, List, Retrieve):
@@ -1479,8 +1799,8 @@ class HistoryViewSet(Base, List, Retrieve):
     def get_queryset(self):
         queryset = models.HistoryIndex.objects
 
-        exclude_system = self.request.query_params.get('exclude_system', '') == 'true'
-        member_id = self.request.query_params.get('member_id', '')
+        exclude_system = self.request.query_params.get("exclude_system", "") == "true"
+        member_id = self.request.query_params.get("member_id", "")
 
         if exclude_system:
             queryset = queryset.filter(is_system=False)
@@ -1488,7 +1808,7 @@ class HistoryViewSet(Base, List, Retrieve):
         if member_id:
             queryset = queryset.filter(owner_id=member_id)
 
-        return queryset.order_by('-history_date')[:50]
+        return queryset.order_by("-history_date")[:50]
 
 
 class VettingViewSet(Base, List):
@@ -1499,13 +1819,13 @@ class VettingViewSet(Base, List):
         queryset = models.Member.objects
 
         four_weeks_ago = utils.today_alberta_tz() - datetime.timedelta(days=28)
-        queryset = queryset.filter(status__in=['Prepaid', 'Current', 'Due'])
+        queryset = queryset.filter(status__in=["Prepaid", "Current", "Due"])
         queryset = queryset.filter(paused_date__isnull=True)
         queryset = queryset.filter(vetted_date__isnull=True)
         queryset = queryset.filter(current_start_date__lte=four_weeks_ago)
         queryset = queryset.filter(orientation_date__isnull=False)
 
-        return queryset.order_by('-id')  # sorted by newest for email links
+        return queryset.order_by("-id")  # sorted by newest for email links
 
 
 class InterestViewSet(Base, Retrieve, Create):
@@ -1515,22 +1835,27 @@ class InterestViewSet(Base, Retrieve, Create):
 
     def perform_create(self, serializer):
         user = self.request.user
-        course = self.request.data['course']
+        course = self.request.data["course"]
 
-        interest = models.Interest.objects.filter(user=user, course=course, satisfied_by__isnull=True)
-        if interest.exists():
-            raise exceptions.ValidationError(dict(non_field_errors='Already interested'))
-
-        serializer.save(
-            user=user,
-            satisfied_by=None
+        interest = models.Interest.objects.filter(
+            user=user, course=course, satisfied_by__isnull=True
         )
+        if interest.exists():
+            raise exceptions.ValidationError(
+                dict(non_field_errors="Already interested")
+            )
+
+        serializer.save(user=user, satisfied_by=None)
 
         utils_stats.calc_num_interested()
 
 
 class ProtocoinViewSet(Base):
-    @action(detail=False, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated])
+    @action(
+        detail=False,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAuthenticated],
+    )
     def spend_request(self, request):
         try:
             with transaction.atomic():
@@ -1540,77 +1865,104 @@ class ProtocoinViewSet(Base):
                 training = None
 
                 try:
-                    balance = float(request.data['balance'])
+                    balance = float(request.data["balance"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(balance='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(balance="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(balance='Invalid number.'))
+                    raise exceptions.ValidationError(dict(balance="Invalid number."))
 
                 try:
-                    amount = float(request.data['amount'])
+                    amount = float(request.data["amount"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(amount='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(amount="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(amount='Invalid number.'))
+                    raise exceptions.ValidationError(dict(amount="Invalid number."))
 
                 try:
-                    category = str(request.data['category'])
+                    category = str(request.data["category"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(category='This field is required.'))
-                if category not in ['Consumables', 'Donation', 'OnAcct']:
-                    raise exceptions.ValidationError(dict(category='Invalid category.'))
+                    raise exceptions.ValidationError(
+                        dict(category="This field is required.")
+                    )
+                if category not in ["Consumables", "Donation", "OnAcct"]:
+                    raise exceptions.ValidationError(dict(category="Invalid category."))
 
-                if category == 'OnAcct':
+                if category == "OnAcct":
                     try:
-                        training_id = int(request.data['training'])
+                        training_id = int(request.data["training"])
                     except KeyError:
-                        raise exceptions.ValidationError(dict(training='This field is required.'))
+                        raise exceptions.ValidationError(
+                            dict(training="This field is required.")
+                        )
                     except ValueError:
-                        raise exceptions.ValidationError(dict(training='Invalid number.'))
+                        raise exceptions.ValidationError(
+                            dict(training="Invalid number.")
+                        )
 
                     training = get_object_or_404(models.Training, id=training_id)
 
                     if not training.session:
-                        raise exceptions.ValidationError(dict(training='Invalid session.'))
+                        raise exceptions.ValidationError(
+                            dict(training="Invalid session.")
+                        )
 
                     if training.session.is_cancelled:
-                        raise exceptions.ValidationError(dict(training='Class is cancelled.'))
+                        raise exceptions.ValidationError(
+                            dict(training="Class is cancelled.")
+                        )
 
                     if training.paid_date:
-                        raise exceptions.ValidationError(dict(training='Already paid.'))
+                        raise exceptions.ValidationError(dict(training="Already paid."))
 
                     if training.session.cost != amount:
-                        msg = 'Protocoin training payment amount mismatch:\n' + str(request.data.dict())
+                        msg = "Protocoin training payment amount mismatch:\n" + str(
+                            request.data.dict()
+                        )
                         utils.alert_tanner(msg)
-                        raise exceptions.ValidationError(dict(training='Class cost doesn\'t match amount.'))
+                        raise exceptions.ValidationError(
+                            dict(training="Class cost doesn't match amount.")
+                        )
 
-                memo = str(request.data.get('memo', ''))
+                memo = str(request.data.get("memo", ""))
 
                 # also prevents negative spending
                 if amount < 0.05:
-                    raise exceptions.ValidationError(dict(amount='Amount too small.'))
+                    raise exceptions.ValidationError(dict(amount="Amount too small."))
 
-                source_user_balance = source_user.transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+                source_user_balance = (
+                    source_user.transactions.aggregate(Sum("protocoin"))[
+                        "protocoin__sum"
+                    ]
+                    or 0
+                )
                 source_user_balance = float(source_user_balance)
 
-                if abs(source_user_balance - balance) > 0.01:  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
-                    raise exceptions.ValidationError(dict(balance='Incorrect current balance. Try refreshing the page.'))
+                if (
+                    abs(source_user_balance - balance) > 0.01
+                ):  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
+                    raise exceptions.ValidationError(
+                        dict(
+                            balance="Incorrect current balance. Try refreshing the page."
+                        )
+                    )
 
                 if source_user_balance < amount:
-                    raise exceptions.ValidationError(dict(amount='Insufficient funds.'))
+                    raise exceptions.ValidationError(dict(amount="Insufficient funds."))
 
                 if training:
-                    tx_memo = 'Protocoin - Transaction spent ₱ {} on {}, session: {}, training: {}'.format(
+                    tx_memo = "Protocoin - Transaction spent ₱ {} on {}, session: {}, training: {}".format(
                         amount,
                         training.session.course.name,
                         str(training.session.id),
                         str(training.id),
                     )
                 else:
-                    tx_memo = 'Protocoin - Transaction spent ₱ {} on {}{}'.format(
-                        amount,
-                        category,
-                        ', memo: ' + memo if memo else ''
+                    tx_memo = "Protocoin - Transaction spent ₱ {} on {}{}".format(
+                        amount, category, ", memo: " + memo if memo else ""
                     )
 
                 tx = models.Transaction.objects.create(
@@ -1618,16 +1970,16 @@ class ProtocoinViewSet(Base):
                     protocoin=-amount,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
+                    account_type="Protocoin",
                     category=category,
-                    info_source='System',
+                    info_source="System",
                     memo=tx_memo,
                 )
                 utils.log_transaction(tx)
 
                 if training:
-                    if training.attendance_status == 'Waiting for payment':
-                        training.attendance_status = 'Confirmed'
+                    if training.attendance_status == "Waiting for payment":
+                        training.attendance_status = "Confirmed"
                     training.paid_date = utils.today_alberta_tz()
                     training.save()
 
@@ -1635,7 +1987,11 @@ class ProtocoinViewSet(Base):
         except OperationalError:
             self.spend_request(request)
 
-    @action(detail=False, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated])
+    @action(
+        detail=False,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAuthenticated],
+    )
     def send_to_member(self, request):
         try:
             with transaction.atomic():
@@ -1643,70 +1999,90 @@ class ProtocoinViewSet(Base):
                 source_member = source_user.member
 
                 try:
-                    member_id = int(request.data['member_id'])
+                    member_id = int(request.data["member_id"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(member_id='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(member_id="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(member_id='Invalid number.'))
+                    raise exceptions.ValidationError(dict(member_id="Invalid number."))
 
                 try:
-                    balance = float(request.data['balance'])
+                    balance = float(request.data["balance"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(balance='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(balance="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(balance='Invalid number.'))
+                    raise exceptions.ValidationError(dict(balance="Invalid number."))
 
                 try:
-                    amount = float(request.data['amount'])
+                    amount = float(request.data["amount"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(amount='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(amount="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(amount='Invalid number.'))
+                    raise exceptions.ValidationError(dict(amount="Invalid number."))
 
-                user_memo = request.data.get('memo', '')
+                user_memo = request.data.get("memo", "")
 
                 # also prevents negative spending
                 if amount < 1.00:
-                    raise exceptions.ValidationError(dict(amount='Amount too small.'))
-
+                    raise exceptions.ValidationError(dict(amount="Amount too small."))
 
                 if member_id == source_member.id:
-                    raise exceptions.ValidationError(dict(member_id='Unable to send to self.'))
+                    raise exceptions.ValidationError(
+                        dict(member_id="Unable to send to self.")
+                    )
 
                 destination_member = get_object_or_404(models.Member, id=member_id)
                 destination_user = destination_member.user
 
-                source_user_balance = source_user.transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+                source_user_balance = (
+                    source_user.transactions.aggregate(Sum("protocoin"))[
+                        "protocoin__sum"
+                    ]
+                    or 0
+                )
                 source_user_balance = float(source_user_balance)
 
-                if abs(source_user_balance - balance) > 0.01:  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
-                    raise exceptions.ValidationError(dict(balance='Incorrect current balance. Try refreshing the page.'))
+                if (
+                    abs(source_user_balance - balance) > 0.01
+                ):  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
+                    raise exceptions.ValidationError(
+                        dict(
+                            balance="Incorrect current balance. Try refreshing the page."
+                        )
+                    )
 
                 if source_user_balance < amount:
-                    raise exceptions.ValidationError(dict(amount='Insufficient funds.'))
+                    raise exceptions.ValidationError(dict(amount="Insufficient funds."))
 
                 source_delta = -amount
                 destination_delta = amount
 
-                memo = 'Protocoin - Transaction {} ({}) sent ₱ {} to {} ({})'.format(
-                    source_member.preferred_name + ' ' + source_member.last_name,
+                memo = "Protocoin - Transaction {} ({}) sent ₱ {} to {} ({})".format(
+                    source_member.preferred_name + " " + source_member.last_name,
                     source_member.id,
                     amount,
-                    destination_member.preferred_name + ' ' + destination_member.last_name,
+                    destination_member.preferred_name
+                    + " "
+                    + destination_member.last_name,
                     destination_member.id,
                 )
 
                 if user_memo:
-                    memo += ', memo: ' + user_memo
+                    memo += ", memo: " + user_memo
 
                 tx = models.Transaction.objects.create(
                     user=source_user,
                     protocoin=source_delta,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
-                    category='Other',
-                    info_source='System',
+                    account_type="Protocoin",
+                    category="Other",
+                    info_source="System",
                     memo=memo,
                 )
                 utils.log_transaction(tx)
@@ -1716,9 +2092,9 @@ class ProtocoinViewSet(Base):
                     protocoin=destination_delta,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
-                    category='Other',
-                    info_source='System',
+                    account_type="Protocoin",
+                    category="Other",
+                    info_source="System",
                     memo=memo,
                 )
                 utils.log_transaction(tx)
@@ -1731,26 +2107,30 @@ class ProtocoinViewSet(Base):
         two_hours_ago = now() - datetime.timedelta(hours=2)
         in_two_hours = now() + datetime.timedelta(hours=2)
 
-        current_classes = models.Session.objects.exclude(
-            course__in=[317, 413, 273, 478],
-        ).exclude(
-            course__tags='Event',
-        ).exclude(
-            course__tags__contains='Outing',
-        ).filter(
-            is_cancelled=False,
-            datetime__gte=two_hours_ago,
-            datetime__lte=in_two_hours,
-            instructor=user,
+        current_classes = (
+            models.Session.objects.exclude(
+                course__in=[317, 413, 273, 478],
+            )
+            .exclude(
+                course__tags="Event",
+            )
+            .exclude(
+                course__tags__contains="Outing",
+            )
+            .filter(
+                is_cancelled=False,
+                datetime__gte=two_hours_ago,
+                datetime__lte=in_two_hours,
+                instructor=user,
+            )
         )
 
         return current_classes
 
-
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=["get"])
     def card_vend_balance(self, request, pk=None):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.VEND_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if secrets.VEND_API_TOKEN and auth_token != "Bearer " + secrets.VEND_API_TOKEN:
             raise exceptions.PermissionDenied()
 
         source_card = get_object_or_404(models.Card, card_number=pk)
@@ -1759,13 +2139,13 @@ class ProtocoinViewSet(Base):
         sessions_teaching = self.get_sessions_teaching(source_user)
 
         if sessions_teaching:
-            logging.info('Current instructor %s balance scan.', source_user.member)
-            res = dict(
-                balance=5.0,
-                first_name='INSTRUCTOR FREE'
-            )
+            logging.info("Current instructor %s balance scan.", source_user.member)
+            res = dict(balance=5.0, first_name="INSTRUCTOR FREE")
         else:
-            user_balance = source_user.transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+            user_balance = (
+                source_user.transactions.aggregate(Sum("protocoin"))["protocoin__sum"]
+                or 0
+            )
             user_balance = float(user_balance)
 
             res = dict(
@@ -1775,20 +2155,20 @@ class ProtocoinViewSet(Base):
 
         return Response(res)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def printer_balance(self, request, pk=None):
-        #auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        #if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.VEND_API_TOKEN:
+        # auth_token = request.META.get('HTTP_AUTHORIZATION', '')
+        # if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.VEND_API_TOKEN:
         #    raise exceptions.PermissionDenied()
 
-        track = cache.get('track', {})
-        track_graphics_computer = track.get('ARTEMUS', None)
+        track = cache.get("track", {})
+        track_graphics_computer = track.get("ARTEMUS", None)
 
         if not track_graphics_computer:
             return Response(200)
 
-        track_username = track_graphics_computer['username']
-        track_time = track_graphics_computer['time']
+        track_username = track_graphics_computer["username"]
+        track_time = track_graphics_computer["time"]
 
         try:
             source_user = User.objects.get(username__istartswith=track_username)
@@ -1798,7 +2178,9 @@ class ProtocoinViewSet(Base):
         if time.time() - track_time > 10:
             return Response(200)
 
-        user_balance = source_user.transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+        user_balance = (
+            source_user.transactions.aggregate(Sum("protocoin"))["protocoin__sum"] or 0
+        )
         user_balance = float(user_balance)
 
         res = dict(
@@ -1807,42 +2189,50 @@ class ProtocoinViewSet(Base):
         )
         return Response(res)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def card_vend_request(self, request, pk=None):
         try:
             with transaction.atomic():
-                auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-                if secrets.VEND_API_TOKEN and auth_token != 'Bearer ' + secrets.VEND_API_TOKEN:
+                auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+                if (
+                    secrets.VEND_API_TOKEN
+                    and auth_token != "Bearer " + secrets.VEND_API_TOKEN
+                ):
                     raise exceptions.PermissionDenied()
 
                 source_card = get_object_or_404(models.Card, card_number=pk)
                 source_user = source_card.user
 
-                machine = request.data.get('machine', 'unknown')
+                machine = request.data.get("machine", "unknown")
 
                 try:
-                    number = request.data['number']
+                    number = request.data["number"]
                 except KeyError:
-                    raise exceptions.ValidationError(dict(number='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(number="This field is required.")
+                    )
 
                 try:
-                    balance = float(request.data['balance'])
+                    balance = float(request.data["balance"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(balance='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(balance="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(balance='Invalid number.'))
+                    raise exceptions.ValidationError(dict(balance="Invalid number."))
 
                 try:
-                    amount = float(request.data['amount'])
+                    amount = float(request.data["amount"])
                 except KeyError:
-                    raise exceptions.ValidationError(dict(amount='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(amount="This field is required.")
+                    )
                 except ValueError:
-                    raise exceptions.ValidationError(dict(amount='Invalid number.'))
+                    raise exceptions.ValidationError(dict(amount="Invalid number."))
 
                 # also prevents negative spending
                 if amount < 0.05:
-                    raise exceptions.ValidationError(dict(amount='Amount too small.'))
-
+                    raise exceptions.ValidationError(dict(amount="Amount too small."))
 
                 # check for instructor teaching comp
                 sessions_teaching = self.get_sessions_teaching(source_user)
@@ -1851,7 +2241,7 @@ class ProtocoinViewSet(Base):
                     session = sessions_teaching.first()
                     creation = session.history.earliest().history_date
                     age = (now() - creation).days
-                    msg = 'Instructor {} comp vend, machine: {}, amount: {}, number: {}, course: {}, students: {}, created: {} days ago, class:\nhttps://my.protospace.ca/classes/{}'.format(
+                    msg = "Instructor {} comp vend, machine: {}, amount: {}, number: {}, course: {}, students: {}, created: {} days ago, class:\nhttps://my.protospace.ca/classes/{}".format(
                         str(source_user),
                         machine,
                         amount,
@@ -1866,19 +2256,29 @@ class ProtocoinViewSet(Base):
 
                     return Response(200)
 
-
-                source_user_balance = source_user.transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+                source_user_balance = (
+                    source_user.transactions.aggregate(Sum("protocoin"))[
+                        "protocoin__sum"
+                    ]
+                    or 0
+                )
                 source_user_balance = float(source_user_balance)
 
-                if abs(source_user_balance - balance) > 0.01:  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
-                    raise exceptions.ValidationError(dict(balance='Incorrect current balance. Try refreshing the page.'))
+                if (
+                    abs(source_user_balance - balance) > 0.01
+                ):  # stupid https://docs.djangoproject.com/en/4.2/ref/databases/#decimal-handling
+                    raise exceptions.ValidationError(
+                        dict(
+                            balance="Incorrect current balance. Try refreshing the page."
+                        )
+                    )
 
                 if source_user_balance < amount:
-                    raise exceptions.ValidationError(dict(amount='Insufficient funds.'))
+                    raise exceptions.ValidationError(dict(amount="Insufficient funds."))
 
                 source_delta = -amount
 
-                memo = 'Protocoin - Purchase spent ₱ {} on {} vending machine item #{}'.format(
+                memo = "Protocoin - Purchase spent ₱ {} on {} vending machine item #{}".format(
                     amount,
                     machine,
                     number,
@@ -1889,9 +2289,9 @@ class ProtocoinViewSet(Base):
                     protocoin=source_delta,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
-                    category='Snacks',
-                    info_source='System',
+                    account_type="Protocoin",
+                    category="Snacks",
+                    info_source="System",
                     memo=memo,
                 )
                 utils.log_transaction(tx)
@@ -1900,10 +2300,14 @@ class ProtocoinViewSet(Base):
         except OperationalError:
             self.card_vend_request(request, pk)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def transactions(self, request):
-        transactions = models.Transaction.objects.exclude(protocoin=0).order_by('-date', '-id')
-        total_protocoin = transactions.aggregate(Sum('protocoin'))['protocoin__sum'] or 0
+        transactions = models.Transaction.objects.exclude(protocoin=0).order_by(
+            "-date", "-id"
+        )
+        total_protocoin = (
+            transactions.aggregate(Sum("protocoin"))["protocoin__sum"] or 0
+        )
 
         serializer = serializers.ProtocoinTransactionSerializer(transactions, many=True)
 
@@ -1913,31 +2317,40 @@ class ProtocoinViewSet(Base):
         )
         return Response(res)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def printer_report(self, request, pk=None):
         try:
             with transaction.atomic():
-                auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-                if secrets.PRINTER_API_TOKEN and auth_token != 'Bearer ' + secrets.PRINTER_API_TOKEN:
+                auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+                if (
+                    secrets.PRINTER_API_TOKEN
+                    and auth_token != "Bearer " + secrets.PRINTER_API_TOKEN
+                ):
                     raise exceptions.PermissionDenied()
 
                 # {'job_name': 'download.png', 'uuid': '6abbad4d-dda3-4954-b4f1-ac77933a0562', 'timestamp': '20230211173624',
                 # 'job_status': '0', 'user_name': 'Tanner.Collin', 'source': '1', 'paper_name': 'Plain Paper', 'paper_sqi': '356', 'ink_ul': '54'}
 
-                job_uuid = request.data['uuid']
-                username = request.data['user_name']
+                job_uuid = request.data["uuid"]
+                username = request.data["user_name"]
 
-                logging.info('New printer job UUID: %s, username: %s', str(job_uuid), str(username))
+                logging.info(
+                    "New printer job UUID: %s, username: %s",
+                    str(job_uuid),
+                    str(username),
+                )
 
                 if not job_uuid:
-                    msg = 'Missing job UUID, aborting.'
+                    msg = "Missing job UUID, aborting."
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
 
                 tx = models.Transaction.objects.filter(reference_number=job_uuid)
                 if tx.exists():
-                    msg = 'Job {}: already billed for in transaction {}, aborting.'.format(job_uuid, tx[0].id)
+                    msg = "Job {}: already billed for in transaction {}, aborting.".format(
+                        job_uuid, tx[0].id
+                    )
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
@@ -1945,17 +2358,21 @@ class ProtocoinViewSet(Base):
                 # status 0 = complete
                 # status 3 = cancelled
 
-                is_completed = request.data['job_status'] == '0'
-                is_print = request.data['source'] == '1'
+                is_completed = request.data["job_status"] == "0"
+                is_print = request.data["source"] == "1"
 
                 if not is_completed:
-                    msg = 'Job {} user {}: not complete, aborting.'.format(job_uuid, username)
+                    msg = "Job {} user {}: not complete, aborting.".format(
+                        job_uuid, username
+                    )
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
 
                 if not is_print:
-                    msg = 'Job {} user {}: not a print, aborting.'.format(job_uuid, username)
+                    msg = "Job {} user {}: not a print, aborting.".format(
+                        job_uuid, username
+                    )
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
@@ -1965,46 +2382,54 @@ class ProtocoinViewSet(Base):
                 PROTOCOIN_PER_PRINT = 1.0
 
                 total_cost = PROTOCOIN_PER_PRINT
-                logging.info('    Fixed cost: %s', str(PROTOCOIN_PER_PRINT))
+                logging.info("    Fixed cost: %s", str(PROTOCOIN_PER_PRINT))
 
-                microliters = float(request.data['ink_ul'])
+                microliters = float(request.data["ink_ul"])
                 millilitres = microliters / 1000.0
                 cost = millilitres * INK_PROTOCOIN_PER_ML
                 total_cost += cost
-                logging.info('    %s ul ink cost: %s', str(microliters), str(cost))
+                logging.info("    %s ul ink cost: %s", str(microliters), str(cost))
 
                 PAPER_COSTS = {
                     # Prices: https://forum.protospace.ca/t/issue-with-plotter-printer-protocoin/6928/20
-                    'Plain Paper': 1.00,
-                    'Photo Gloss Paper': 8.77,
+                    "Plain Paper": 1.00,
+                    "Photo Gloss Paper": 8.77,
                     # Canvas price: https://forum.protospace.ca/t/motion-canvas-roll-for-44-t1200-large-format-printer/8640/8
-                    'Adhesive Polypropylene Matte': 20.54,
+                    "Adhesive Polypropylene Matte": 20.54,
                 }
 
-                paper_name = request.data['paper_name']
-                squareinches = float(request.data['paper_sqi'])
+                paper_name = request.data["paper_name"]
+                squareinches = float(request.data["paper_sqi"])
                 squaremetres = squareinches / 1550.0
-                cost = squaremetres * PAPER_COSTS.get(paper_name, DEFAULT_PAPER_PROTOCOIN_PER_M)
+                cost = squaremetres * PAPER_COSTS.get(
+                    paper_name, DEFAULT_PAPER_PROTOCOIN_PER_M
+                )
                 total_cost += cost
-                logging.info('    %s sqi %s cost: %s', str(squareinches), paper_name, str(cost))
+                logging.info(
+                    "    %s sqi %s cost: %s", str(squareinches), paper_name, str(cost)
+                )
 
                 total_cost = round(total_cost, 2)
 
-                logging.info('Total cost: %s protocoin', str(total_cost))
+                logging.info("Total cost: %s protocoin", str(total_cost))
 
                 if not username:
-                    logging.info('Username data missing, using track data...')
+                    logging.info("Username data missing, using track data...")
 
-                    track = cache.get('track', {})
+                    track = cache.get("track", {})
                     try:
-                        if time.time() - track['ARTEMUS']['time'] < 20*60:  # 20 minutes
-                            username = track['ARTEMUS']['username']
-                            logging.info('Found track username: %s', username)
+                        if (
+                            time.time() - track["ARTEMUS"]["time"] < 20 * 60
+                        ):  # 20 minutes
+                            username = track["ARTEMUS"]["username"]
+                            logging.info("Found track username: %s", username)
                     except:
-                        logging.info('Unable to derive username from track.')
+                        logging.info("Unable to derive username from track.")
 
                 if not username:
-                    msg = 'Job {}: missing username, aborting. Cost: {}'.format(job_uuid, str(total_cost))
+                    msg = "Job {}: missing username, aborting. Cost: {}".format(
+                        job_uuid, str(total_cost)
+                    )
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
@@ -2012,14 +2437,18 @@ class ProtocoinViewSet(Base):
                 try:
                     user = User.objects.get(username__istartswith=username)
                 except User.DoesNotExist:
-                    msg = 'Job {}: unable to find username {}, aborting. Cost: {}'.format(job_uuid, username, str(total_cost))
+                    msg = (
+                        "Job {}: unable to find username {}, aborting. Cost: {}".format(
+                            job_uuid, username, str(total_cost)
+                        )
+                    )
                     utils.alert_tanner(msg)
                     logger.error(msg)
                     return Response(200)
 
-                memo = 'Protocoin - Purchase spent ₱ {} printing {}'.format(
+                memo = "Protocoin - Purchase spent ₱ {} printing {}".format(
                     total_cost,
-                    request.data['job_name'][:100],
+                    request.data["job_name"][:100],
                 )
 
                 tx = models.Transaction.objects.create(
@@ -2027,90 +2456,105 @@ class ProtocoinViewSet(Base):
                     protocoin=-total_cost,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
-                    category='Consumables',
-                    info_source='System',
+                    account_type="Protocoin",
+                    category="Consumables",
+                    info_source="System",
                     reference_number=job_uuid,
                     memo=memo,
                 )
                 utils.log_transaction(tx)
 
-                track = cache.get('track', {})
+                track = cache.get("track", {})
 
-                devicename = 'LASTLARGEPRINT'
-                first_name = username.split('.')[0].title()
+                devicename = "LASTLARGEPRINT"
+                first_name = username.split(".")[0].title()
 
                 track[devicename] = dict(
                     time=time.time(),
                     username=username,
                     first_name=first_name,
                 )
-                cache.set('track', track)
+                cache.set("track", track)
 
                 return Response(200)
         except OperationalError:
             self.printer_report(request, pk)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def cups_printer_report(self, request, pk=None):
         try:
             with transaction.atomic():
-                #auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-                #if secrets.PRINTER_API_TOKEN and auth_token != 'Bearer ' + secrets.PRINTER_API_TOKEN:
+                # auth_token = request.META.get('HTTP_AUTHORIZATION', '')
+                # if secrets.PRINTER_API_TOKEN and auth_token != 'Bearer ' + secrets.PRINTER_API_TOKEN:
                 #    raise exceptions.PermissionDenied()
 
                 # {'job_id': '17', 'user': 'Tanner.Collin', 'title': 'test', 'printer': 'EpsonRAW', 'copies': '1'}
 
-                job_id = request.data.get('job_id', '')
-                username = request.data.get('user', '')
-                printer = request.data.get('printer', 'unknown-printer')
+                job_id = request.data.get("job_id", "")
+                username = request.data.get("user", "")
+                printer = request.data.get("printer", "unknown-printer")
                 try:
-                    copies = int(request.data.get('copies', '1'))
+                    copies = int(request.data.get("copies", "1"))
                 except ValueError:
                     copies = 1
 
-                logging.info('New %s printer job UUID: %s, username: %s', str(printer), str(job_id), str(username))
+                logging.info(
+                    "New %s printer job UUID: %s, username: %s",
+                    str(printer),
+                    str(job_id),
+                    str(username),
+                )
 
                 if not job_id:
-                    msg = 'Missing job ID, aborting.'
+                    msg = "Missing job ID, aborting."
                     utils.alert_tanner(msg)
-                    raise exceptions.ValidationError(dict(job_id='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(job_id="This field is required.")
+                    )
 
                 if not username:
-                    msg = 'Job {}: missing username, aborting.'.format(job_id)
+                    msg = "Job {}: missing username, aborting.".format(job_id)
                     utils.alert_tanner(msg)
-                    raise exceptions.ValidationError(dict(username='This field is required.'))
+                    raise exceptions.ValidationError(
+                        dict(username="This field is required.")
+                    )
 
-                reference = 'cups-' + printer + '-' + job_id
+                reference = "cups-" + printer + "-" + job_id
 
                 tx = models.Transaction.objects.filter(reference_number=reference)
                 if tx.exists():
-                    msg = 'Job {}: already billed for in transaction {}, aborting.'.format(job_id, tx[0].id)
+                    msg = "Job {}: already billed for in transaction {}, aborting.".format(
+                        job_id, tx[0].id
+                    )
                     utils.alert_tanner(msg)
                     raise exceptions.ValidationError(dict(non_field_errors=msg))
-
 
                 PROTOCOIN_PER_PRINT = 3.0
 
                 total_cost = PROTOCOIN_PER_PRINT * copies
-                logging.info('    Fixed cost: %s * %s', str(PROTOCOIN_PER_PRINT), str(copies))
+                logging.info(
+                    "    Fixed cost: %s * %s", str(PROTOCOIN_PER_PRINT), str(copies)
+                )
 
                 total_cost = round(total_cost, 2)
 
-                logging.info('Total cost: %s protocoin', str(total_cost))
-
+                logging.info("Total cost: %s protocoin", str(total_cost))
 
                 try:
                     user = User.objects.get(username__istartswith=username)
                 except User.DoesNotExist:
-                    msg = 'Job {}: unable to find username {}, aborting. Cost: {}'.format(job_id, username, str(total_cost))
+                    msg = (
+                        "Job {}: unable to find username {}, aborting. Cost: {}".format(
+                            job_id, username, str(total_cost)
+                        )
+                    )
                     utils.alert_tanner(msg)
                     raise exceptions.ValidationError(dict(non_field_errors=msg))
 
-                memo = 'Protocoin - Purchase spent ₱ {} {} printing {}'.format(
+                memo = "Protocoin - Purchase spent ₱ {} {} printing {}".format(
                     total_cost,
                     printer,
-                    request.data.get('title', '')[:100],
+                    request.data.get("title", "")[:100],
                 )
 
                 tx = models.Transaction.objects.create(
@@ -2118,26 +2562,26 @@ class ProtocoinViewSet(Base):
                     protocoin=-total_cost,
                     amount=0,
                     number_of_membership_months=0,
-                    account_type='Protocoin',
-                    category='Consumables',
-                    info_source='System',
+                    account_type="Protocoin",
+                    category="Consumables",
+                    info_source="System",
                     reference_number=reference,
                     memo=memo,
                 )
                 utils.log_transaction(tx)
 
-                track = cache.get('track', {})
+                track = cache.get("track", {})
 
-                devicename = 'LAST' + printer + 'PRINT'
+                devicename = "LAST" + printer + "PRINT"
                 devicename = devicename.upper()
-                first_name = username.split('.')[0].title()
+                first_name = username.split(".")[0].title()
 
                 track[devicename] = dict(
                     time=time.time(),
                     username=username,
                     first_name=first_name,
                 )
-                cache.set('track', track)
+                cache.set("track", track)
 
                 return Response(200)
         except OperationalError:
@@ -2145,13 +2589,16 @@ class ProtocoinViewSet(Base):
 
 
 class PinballViewSet(Base):
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def score(self, request):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.PINBALL_API_TOKEN and auth_token != 'Bearer ' + secrets.PINBALL_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if (
+            secrets.PINBALL_API_TOKEN
+            and auth_token != "Bearer " + secrets.PINBALL_API_TOKEN
+        ):
             raise exceptions.PermissionDenied()
 
-        card_number = request.data.get('card_number', None)
+        card_number = request.data.get("card_number", None)
 
         if card_number:
             card = get_object_or_404(models.Card, card_number=card_number)
@@ -2160,28 +2607,28 @@ class PinballViewSet(Base):
             user = None
 
         try:
-            game_id = int(request.data['game_id'])
+            game_id = int(request.data["game_id"])
         except KeyError:
-            raise exceptions.ValidationError(dict(game_id='This field is required.'))
+            raise exceptions.ValidationError(dict(game_id="This field is required."))
         except ValueError:
-            raise exceptions.ValidationError(dict(game_id='Invalid number.'))
+            raise exceptions.ValidationError(dict(game_id="Invalid number."))
 
         try:
-            player = int(request.data['player'])
+            player = int(request.data["player"])
         except KeyError:
-            raise exceptions.ValidationError(dict(player='This field is required.'))
+            raise exceptions.ValidationError(dict(player="This field is required."))
         except ValueError:
-            raise exceptions.ValidationError(dict(player='Invalid number.'))
+            raise exceptions.ValidationError(dict(player="Invalid number."))
 
         try:
-            score = int(request.data['score'])
+            score = int(request.data["score"])
         except KeyError:
-            raise exceptions.ValidationError(dict(score='This field is required.'))
+            raise exceptions.ValidationError(dict(score="This field is required."))
         except ValueError:
-            raise exceptions.ValidationError(dict(score='Invalid number.'))
+            raise exceptions.ValidationError(dict(score="Invalid number."))
 
         if score % 10:
-            raise exceptions.ValidationError(dict(score='Score must end in a 0.'))
+            raise exceptions.ValidationError(dict(score="Score must end in a 0."))
 
         _ = models.PinballScore.objects.update_or_create(
             game_id=game_id,
@@ -2195,41 +2642,48 @@ class PinballViewSet(Base):
 
         return Response(200)
 
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=["get"])
     def get_name(self, request, pk=None):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.PINBALL_API_TOKEN and auth_token != 'Bearer ' + secrets.PINBALL_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if (
+            secrets.PINBALL_API_TOKEN
+            and auth_token != "Bearer " + secrets.PINBALL_API_TOKEN
+        ):
             raise exceptions.PermissionDenied()
 
         def get_favourite_drink(member):
             if member.allow_last_scanned is False:
-                return 'Slug-O-Cola'
+                return "Slug-O-Cola"
             drinks = {
                 # max drink length 11 chars
-                '1': 'Coke',
-                '2': 'Coke Zero',
-                '3': 'Root Beer',
-                '4': 'Iced Tea',
-                '5': 'Crush Pop',
-                '6': 'Dr. Pepper',
-                '7': 'Arizona Tea',
-                '8': 'Mystery Pop',
+                "1": "Coke",
+                "2": "Coke Zero",
+                "3": "Root Beer",
+                "4": "Iced Tea",
+                "5": "Crush Pop",
+                "6": "Dr. Pepper",
+                "7": "Arizona Tea",
+                "8": "Mystery Pop",
             }
             txs = member.user.transactions
-            memos = list(txs.filter(category='Snacks', memo__contains='pop vending machine').values_list('memo'))
+            memos = list(
+                txs.filter(
+                    category="Snacks", memo__contains="pop vending machine"
+                ).values_list("memo")
+            )
             favs = sorted(memos, key=memos.count, reverse=True)
             if len(favs) < 10:
-                return 'can of Pop'
+                return "can of Pop"
             favourite_number = favs[0][0][-1]
             return drinks[favourite_number]
 
         card = get_object_or_404(models.Card, card_number=pk)
         member = card.user.member
-        name = member.preferred_name + ' ' + member.last_name[0]
+        name = member.preferred_name + " " + member.last_name[0]
 
         favourite_drink = get_favourite_drink(member)
 
-        logging.info('%s pinball scan, favourite drink: %s', name, favourite_drink)
+        logging.info("%s pinball scan, favourite drink: %s", name, favourite_drink)
 
         res = dict(
             name=name,
@@ -2237,85 +2691,114 @@ class PinballViewSet(Base):
         )
         return Response(res)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def high_scores(self, request):
         members = models.Member.objects.all()
-        members = members.annotate(
-            pinball_score=Max('user__scores__score', filter=Q(user__scores__id__gte=6720)),
-        ).exclude(pinball_score__isnull=True).order_by('-pinball_score')
+        members = (
+            members.annotate(
+                pinball_score=Max(
+                    "user__scores__score", filter=Q(user__scores__id__gte=6720)
+                ),
+            )
+            .exclude(pinball_score__isnull=True)
+            .order_by("-pinball_score")
+        )
 
         scores = []
 
         for member in members:
-            scores.append(dict(
-                name=member.preferred_name + ' ' + member.last_name[0],
-                score=member.pinball_score,
-                member_id=member.id,
-            ))
+            scores.append(
+                dict(
+                    name=member.preferred_name + " " + member.last_name[0],
+                    score=member.pinball_score,
+                    member_id=member.id,
+                )
+            )
 
         return Response(scores)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def monthly_high_scores(self, request):
         now = utils.now_alberta_tz()
-        current_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        current_month_start = now.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
 
         members = models.Member.objects.all()
-        members = members.annotate(
-            pinball_score=Max('user__scores__score', filter=Q(user__scores__finished_at__gte=current_month_start)),
-        ).exclude(pinball_score__isnull=True).order_by('-pinball_score')
+        members = (
+            members.annotate(
+                pinball_score=Max(
+                    "user__scores__score",
+                    filter=Q(user__scores__finished_at__gte=current_month_start),
+                ),
+            )
+            .exclude(pinball_score__isnull=True)
+            .order_by("-pinball_score")
+        )
 
         scores = []
 
         for member in members:
-            scores.append(dict(
-                name=member.preferred_name + ' ' + member.last_name[0],
-                score=member.pinball_score,
-                member_id=member.id,
-            ))
+            scores.append(
+                dict(
+                    name=member.preferred_name + " " + member.last_name[0],
+                    score=member.pinball_score,
+                    member_id=member.id,
+                )
+            )
 
         return Response(scores)
 
 
 class HostingViewSet(Base):
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def offer(self, request):
-        auth_token = request.META.get('HTTP_AUTHORIZATION', '')
-        if secrets.VANGUARD_API_TOKEN and auth_token != 'Bearer ' + secrets.VANGUARD_API_TOKEN:
+        auth_token = request.META.get("HTTP_AUTHORIZATION", "")
+        if (
+            secrets.VANGUARD_API_TOKEN
+            and auth_token != "Bearer " + secrets.VANGUARD_API_TOKEN
+        ):
             raise exceptions.PermissionDenied()
 
         try:
-            member_id = int(request.data['member_id'])
+            member_id = int(request.data["member_id"])
         except KeyError:
-            raise exceptions.ValidationError(dict(game_id='This field is required.'))
+            raise exceptions.ValidationError(dict(game_id="This field is required."))
         except ValueError:
-            raise exceptions.ValidationError(dict(game_id='Invalid number.'))
+            raise exceptions.ValidationError(dict(game_id="Invalid number."))
 
         try:
-            hours = int(request.data['hours'])
+            hours = int(request.data["hours"])
         except KeyError:
-            raise exceptions.ValidationError(dict(player='This field is required.'))
+            raise exceptions.ValidationError(dict(player="This field is required."))
         except ValueError:
-            raise exceptions.ValidationError(dict(player='Invalid number.'))
+            raise exceptions.ValidationError(dict(player="Invalid number."))
 
         hosting_member = get_object_or_404(models.Member, id=member_id)
         hosting_user = hosting_member.user
 
-        logging.info('Hosting offer from %s %s for %s hours', hosting_member.preferred_name, hosting_member.last_name, hours)
+        logging.info(
+            "Hosting offer from %s %s for %s hours",
+            hosting_member.preferred_name,
+            hosting_member.last_name,
+            hours,
+        )
 
         try:
-            current_hosting = models.Hosting.objects.get(user=hosting_user, finished_at__gte=now())
-            logging.info('Current hosting by member: %s', current_hosting)
+            current_hosting = models.Hosting.objects.get(
+                user=hosting_user, finished_at__gte=now()
+            )
+            logging.info("Current hosting by member: %s", current_hosting)
             new_end = now() + datetime.timedelta(hours=hours)
             new_delta = new_end - current_hosting.started_at
             new_hours = new_delta.seconds / 3600
 
             logging.info(
-                'Hosting %s from %s is still going, updating hours from %s to %s.',
+                "Hosting %s from %s is still going, updating hours from %s to %s.",
                 current_hosting.id,
                 current_hosting.started_at,
                 current_hosting.hours,
-                new_hours
+                new_hours,
             )
 
             current_hosting.finished_at = new_end
@@ -2329,17 +2812,23 @@ class HostingViewSet(Base):
                 finished_at=now() + datetime.timedelta(hours=hours),
             )
 
-            logging.info('No current hosting for that user, new hosting #%s created.', h.id)
+            logging.info(
+                "No current hosting for that user, new hosting #%s created.", h.id
+            )
 
             try:  # TODO: remove try / except
                 # send a message to Spacebar
-                message = '{} just offered to host for {} hours from now until {}!'.format(
-                    hosting_user.member.preferred_name,
-                    hours,
-                    h.finished_at.astimezone(utils.TIMEZONE_CALGARY).strftime('%-I:%M %p, %b %d'),
+                message = (
+                    "{} just offered to host for {} hours from now until {}!".format(
+                        hosting_user.member.preferred_name,
+                        hours,
+                        h.finished_at.astimezone(utils.TIMEZONE_CALGARY).strftime(
+                            "%-I:%M %p, %b %d"
+                        ),
+                    )
                 )
                 if hosting_user.member.discourse_username:
-                    message += ' Tag @{} here to get their attention.'.format(
+                    message += " Tag @{} here to get their attention.".format(
                         hosting_user.member.discourse_username,
                     )
                 utils.spaceporter_host(message)
@@ -2347,200 +2836,275 @@ class HostingViewSet(Base):
                 pass
 
         # update "open until" time
-        hosting = models.Hosting.objects.order_by('-finished_at').first()
+        hosting = models.Hosting.objects.order_by("-finished_at").first()
         closing = dict(
             time=hosting.finished_at.timestamp(),
-            time_str=hosting.finished_at.astimezone(utils.TIMEZONE_CALGARY).strftime('%-I:%M %p'),
+            time_str=hosting.finished_at.astimezone(utils.TIMEZONE_CALGARY).strftime(
+                "%-I:%M %p"
+            ),
             first_name=hosting.user.member.preferred_name,
         )
-        cache.set('closing', closing)
+        cache.set("closing", closing)
 
         return Response(200)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def high_scores(self, request):
         members = models.Member.objects.all()
-        members = members.annotate(
-            hosting_hours=Sum('user__hosting__hours'),
-        ).exclude(hosting_hours__isnull=True).order_by('-hosting_hours')
+        members = (
+            members.annotate(
+                hosting_hours=Sum("user__hosting__hours"),
+            )
+            .exclude(hosting_hours__isnull=True)
+            .order_by("-hosting_hours")
+        )
 
         hours = []
 
         for member in members:
-            hours.append(dict(
-                name=member.preferred_name + ' ' + member.last_name[0],
-                hours=member.hosting_hours,
-                member_id=member.id,
-            ))
+            hours.append(
+                dict(
+                    name=member.preferred_name + " " + member.last_name[0],
+                    hours=member.hosting_hours,
+                    member_id=member.id,
+                )
+            )
 
         return Response(hours)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def monthly_high_scores(self, request):
         now = utils.now_alberta_tz()
-        current_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        current_month_start = now.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
 
         members = models.Member.objects.all()
-        members = members.annotate(
-            hosting_hours=Sum('user__hosting__hours', filter=Q(user__hosting__finished_at__gte=current_month_start)),
-        ).exclude(hosting_hours__isnull=True).order_by('-hosting_hours')
+        members = (
+            members.annotate(
+                hosting_hours=Sum(
+                    "user__hosting__hours",
+                    filter=Q(user__hosting__finished_at__gte=current_month_start),
+                ),
+            )
+            .exclude(hosting_hours__isnull=True)
+            .order_by("-hosting_hours")
+        )
 
         scores = []
 
         for member in members:
-            scores.append(dict(
-                name=member.preferred_name + ' ' + member.last_name[0],
-                hours=member.hosting_hours,
-                member_id=member.id,
-            ))
+            scores.append(
+                dict(
+                    name=member.preferred_name + " " + member.last_name[0],
+                    hours=member.hosting_hours,
+                    member_id=member.id,
+                )
+            )
 
         return Response(scores)
 
 
 class SignupHelperViewSet(Base):
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def high_scores(self, request):
         members = models.Member.objects.all()
-        members = members.annotate(
-            signups=Count('user__signed_up', filter=Q(user__signed_up__status__in=['Current', 'Prepaid']), distinct=True),
-            #signups=Count('user__signed_up', filter=Q(user__signed_up__user__transactions__isnull=False), distinct=True),
-        ).exclude(signups=0).order_by('-signups')
+        members = (
+            members.annotate(
+                signups=Count(
+                    "user__signed_up",
+                    filter=Q(user__signed_up__status__in=["Current", "Prepaid"]),
+                    distinct=True,
+                ),
+                # signups=Count('user__signed_up', filter=Q(user__signed_up__user__transactions__isnull=False), distinct=True),
+            )
+            .exclude(signups=0)
+            .order_by("-signups")
+        )
 
         helpers = []
 
         for member in members:
-            helpers.append(dict(
-                name=member.preferred_name + ' ' + member.last_name[0],
-                signups=member.signups,
-                member_id=member.id,
-            ))
+            helpers.append(
+                dict(
+                    name=member.preferred_name + " " + member.last_name[0],
+                    signups=member.signups,
+                    member_id=member.id,
+                )
+            )
 
         return Response(helpers)
 
 
 class TodoViewSet(viewsets.ViewSet):
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def tasks(self, request):
         try:
-            project = request.query_params['project']
+            project = request.query_params["project"]
         except KeyError:
-            raise exceptions.ValidationError(dict(project='This field is required.'))
+            raise exceptions.ValidationError(dict(project="This field is required."))
 
         try:
             tasks = utils_todo.get_task_list(project)
             return Response(tasks)
         except Exception as e:
-            logger.exception('Problem getting tasks: {} - {}'.format(e.__class__.__name__, str(e)))
+            logger.exception(
+                "Problem getting tasks: {} - {}".format(e.__class__.__name__, str(e))
+            )
             raise exceptions.ValidationError(dict(non_field_errors=str(e)))
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=["post"])
     def out_of_stock(self, request):
         try:
-            item = request.data['item']
+            item = request.data["item"]
         except KeyError:
-            raise exceptions.ValidationError(dict(item='This field is required.'))
+            raise exceptions.ValidationError(dict(item="This field is required."))
 
         try:
-            utils_todo.add_task_or_bump('Consumables', item)
+            utils_todo.add_task_or_bump("Consumables", item)
             return Response(200)
         except Exception as e:
-            logger.exception('Problem adding task: {} - {}'.format(e.__class__.__name__, str(e)))
+            logger.exception(
+                "Problem adding task: {} - {}".format(e.__class__.__name__, str(e))
+            )
             raise exceptions.ValidationError(dict(non_field_errors=str(e)))
-
 
 
 class StorageSpaceViewSet(Base, List, Retrieve, Update):
     permission_classes = [AllowMetadata | IsAuthenticated, IsAdminOrReadOnly]
-    queryset = models.StorageSpace.objects.all().select_related('user__member').order_by('id')
+    queryset = (
+        models.StorageSpace.objects.all().select_related("user__member").order_by("id")
+    )
 
     def get_serializer_class(self):
-        if is_admin_director(self.request.user) and self.action == 'retrieve':
+        if is_admin_director(self.request.user) and self.action == "retrieve":
             return serializers.AdminStorageSpaceSerializer
         elif self.request.user.member.vetted_date:
             return serializers.StorageSpaceSerializer
         else:
             return serializers.UnvettedStorageSpaceSerializer
 
-    @action(detail=False, methods=['get'], permission_classes=[])
+    @action(detail=False, methods=["get"], permission_classes=[])
     def available(self, request):
         three_months_ago = utils.today_alberta_tz() - datetime.timedelta(days=89)
-        queryset = models.StorageSpace.objects.filter(
-            location='member_shelves'
-        ).filter(
-            Q(user__isnull=True) | Q(user__member__paused_date__isnull=False, user__member__paused_date__lte=three_months_ago)
-        ).select_related('user__member').order_by('id')
+        queryset = (
+            models.StorageSpace.objects.filter(location="member_shelves")
+            .filter(
+                Q(user__isnull=True)
+                | Q(
+                    user__member__paused_date__isnull=False,
+                    user__member__paused_date__lte=three_months_ago,
+                )
+            )
+            .select_related("user__member")
+            .order_by("id")
+        )
 
         data = []
         for storage in queryset:
-            data.append({
-                'id': storage.id,
-                'shelf_id': storage.shelf_id,
-                'member_paused': storage.user.member.paused_date.isoformat() if storage.user else None,
-            })
+            data.append(
+                {
+                    "id": storage.id,
+                    "shelf_id": storage.shelf_id,
+                    "member_paused": storage.user.member.paused_date.isoformat()
+                    if storage.user
+                    else None,
+                }
+            )
 
-        data.sort(key=lambda x: (x['member_paused'] is not None, x['member_paused'] or '', x['shelf_id']))
+        data.sort(
+            key=lambda x: (
+                x["member_paused"] is not None,
+                x["member_paused"] or "",
+                x["shelf_id"],
+            )
+        )
 
         return Response(data)
 
-    @action(detail=False, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated])
+    @action(
+        detail=False,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAuthenticated],
+    )
     def claim(self, request):
         user = self.request.user
 
         if user.storage.count():
-            raise exceptions.ValidationError(dict(shelf_id='You already have a shelf.'))
+            raise exceptions.ValidationError(dict(shelf_id="You already have a shelf."))
 
         try:
-            shelf_id = str(request.data['shelf_id']).upper()
+            shelf_id = str(request.data["shelf_id"]).upper()
         except KeyError:
-            raise exceptions.ValidationError(dict(shelf_id='This field is required.'))
+            raise exceptions.ValidationError(dict(shelf_id="This field is required."))
 
         try:
             storage = models.StorageSpace.objects.get(shelf_id=shelf_id)
         except models.StorageSpace.DoesNotExist:
-            raise exceptions.ValidationError(dict(shelf_id='Shelf ID not found.'))
+            raise exceptions.ValidationError(dict(shelf_id="Shelf ID not found."))
 
-        if storage.location != 'member_shelves':
-            raise exceptions.ValidationError(dict(shelf_id='Not a regular member shelf. Please see a Director.'))
+        if storage.location != "member_shelves":
+            raise exceptions.ValidationError(
+                dict(shelf_id="Not a regular member shelf. Please see a Director.")
+            )
 
         if storage.user:
             owner_name = storage.user.member.preferred_name
-            three_months_ago = utils.today_alberta_tz() - datetime.timedelta(days=89)  # 1 day slack from the UI
+            three_months_ago = utils.today_alberta_tz() - datetime.timedelta(
+                days=89
+            )  # 1 day slack from the UI
             owner_paused_date = storage.user.member.paused_date
-            owner_long_expired = owner_paused_date and owner_paused_date <= three_months_ago
+            owner_long_expired = (
+                owner_paused_date and owner_paused_date <= three_months_ago
+            )
 
             if not owner_long_expired:
-                raise exceptions.ValidationError(dict(shelf_id='Shelf already belongs to {}.'.format(owner_name)))
+                raise exceptions.ValidationError(
+                    dict(shelf_id="Shelf already belongs to {}.".format(owner_name))
+                )
 
         if user.member.paused_date:
-            raise exceptions.ValidationError(dict(shelf_id='Only active members can claim shelves.'))
+            raise exceptions.ValidationError(
+                dict(shelf_id="Only active members can claim shelves.")
+            )
 
         if not user.member.vetted_date:
-            raise exceptions.ValidationError(dict(shelf_id='Only vetted members can claim shelves.'))
+            raise exceptions.ValidationError(
+                dict(shelf_id="Only vetted members can claim shelves.")
+            )
 
-        if user.member.status == 'Overdue':
-            raise exceptions.ValidationError(dict(shelf_id='Must be current on dues to claim a shelf.'))
+        if user.member.status == "Overdue":
+            raise exceptions.ValidationError(
+                dict(shelf_id="Must be current on dues to claim a shelf.")
+            )
 
         storage.user = user
         storage.save()
 
         return Response(200)
 
-    @action(detail=False, methods=['post'], permission_classes=[AllowMetadata | IsAuthenticated])
+    @action(
+        detail=False,
+        methods=["post"],
+        permission_classes=[AllowMetadata | IsAuthenticated],
+    )
     def release(self, request):
         user = self.request.user
 
         try:
-            shelf_id = str(request.data['shelf_id']).upper()
+            shelf_id = str(request.data["shelf_id"]).upper()
         except KeyError:
-            raise exceptions.ValidationError(dict(shelf_id='This field is required.'))
+            raise exceptions.ValidationError(dict(shelf_id="This field is required."))
 
         try:
             storage = models.StorageSpace.objects.get(shelf_id=shelf_id)
         except models.StorageSpace.DoesNotExist:
-            raise exceptions.ValidationError(dict(shelf_id='Shelf ID not found.'))
+            raise exceptions.ValidationError(dict(shelf_id="Shelf ID not found."))
 
         if storage.user.id != user.id:
-            raise exceptions.ValidationError(dict(shelf_id='Shelf does not belong to you.'))
+            raise exceptions.ValidationError(
+                dict(shelf_id="Shelf does not belong to you.")
+            )
 
         storage.user = None
         storage.save()
@@ -2551,36 +3115,46 @@ class StorageSpaceViewSet(Base, List, Retrieve, Update):
 class RegistrationView(RegisterView):
     serializer_class = serializers.MyRegisterSerializer
 
+
 class PasswordChangeView(PasswordChangeView):
     permission_classes = [AllowMetadata | IsAuthenticated]
     serializer_class = serializers.MyPasswordChangeSerializer
 
+
 class PasswordResetView(PasswordResetView):
     serializer_class = serializers.MyPasswordResetSerializer
+
 
 class PasswordResetConfirmView(PasswordResetConfirmView):
     serializer_class = serializers.MyPasswordResetConfirmSerializer
 
+
 class SpaceportAuthView(LoginView):
     serializer_class = serializers.SpaceportAuthSerializer
 
+
 class MyLoginView(LoginView):
     serializer_class = serializers.MyLoginSerializer
+
 
 class ToolsViewSet(Base, Create, Destroy):
     permission_classes = [AllowMetadata | IsAuthenticated]
 
     def create(self, request):
         try:
-            tool_url = utils_mediawiki.create_tool_page(request.data, username=request.user.username)
-            return Response({'toolUrl': tool_url}, status=drfstatus.HTTP_201_CREATED)
+            tool_url = utils_mediawiki.create_tool_page(
+                request.data, username=request.user.username
+            )
+            return Response({"toolUrl": tool_url}, status=drfstatus.HTTP_201_CREATED)
         except Exception as e:
-            logger.exception('Create Tool view - {} - {}'.format(e.__class__.__name__, str(e)))
+            logger.exception(
+                "Create Tool view - {} - {}".format(e.__class__.__name__, str(e))
+            )
             # TODO: alert via Telegram
             raise exceptions.ValidationError(dict(non_field_errors=str(e)))
 
     def destroy(self, request, *args, **kwargs):
-        pk = kwargs['pk']
+        pk = kwargs["pk"]
         try:
             utils_mediawiki.delete_tool_page(pk)
             return Response(status=drfstatus.HTTP_204_NO_CONTENT)
@@ -2588,65 +3162,89 @@ class ToolsViewSet(Base, Create, Destroy):
             # tool page doesnt exist, thats fine
             pass
         except Exception as e:
-            logger.exception('Destroy Tool view - {} - {}'.format(e.__class__.__name__, str(e)))
+            logger.exception(
+                "Destroy Tool view - {} - {}".format(e.__class__.__name__, str(e))
+            )
             raise exceptions.ValidationError(dict(non_field_errors=str(e)))
 
         return Response(status=drfstatus.HTTP_404_NOT_FOUND)
 
-    @action(detail=False, methods=['get'], url_path='categories')
+    @action(detail=False, methods=["get"], url_path="categories")
     def categories(self, request):
         categories = [
             # copy the ToC from https://wiki.protospace.ca/Tools_we_have
-            '1 3D Printer',
-            '2 Laser Cutter',
-            '3 Wood/Plastic CNC',
-            '4 Automotive tool',
-            '5 Electronics equipment',
-            '6 Metalworking tool',
-            '7 Woodworking and plasticworking tool',
-            '8 Textile, Leather, Vinyl, and Media tool',
-            '9 Measuring and inspection tool',
-            '10 Miscellaneous or other',
+            "1 3D Printer",
+            "2 Laser Cutter",
+            "3 Wood/Plastic CNC",
+            "4 Automotive tool",
+            "5 Electronics equipment",
+            "6 Metalworking tool",
+            "7 Woodworking and plasticworking tool",
+            "8 Textile, Leather, Vinyl, and Media tool",
+            "9 Measuring and inspection tool",
+            "10 Miscellaneous or other",
         ]
-        return Response([{'value': item.split(' ', 1)[0], 'text': item.split(' ', 1)[1]} for item in categories])
+        return Response(
+            [
+                {"value": item.split(" ", 1)[0], "text": item.split(" ", 1)[1]}
+                for item in categories
+            ]
+        )
+
 
 class OIDCAuthView(views.APIView, AuthorizeView):
     def get(self, request, *args, **kwargs):
         try:
             r = super().get(request, args, kwargs)
 
-            client_id = request.GET.get('client_id', '')
+            client_id = request.GET.get("client_id", "")
             client = OIDCClient.objects.get(client_id=client_id)
             client_name = client.name.lower()
 
             user = request.user
 
-            logger.info('OIDC login request for client %s (%s), user: %s', client_name, client_id, user)
+            logger.info(
+                "OIDC login request for client %s (%s), user: %s",
+                client_name,
+                client_id,
+                user,
+            )
 
             if user.member.paused_date:
-                return Response({'error': 'Must be an active member.'}, status=drfstatus.HTTP_403_FORBIDDEN)
+                return Response(
+                    {"error": "Must be an active member."},
+                    status=drfstatus.HTTP_403_FORBIDDEN,
+                )
 
-            if client_name == 'opswiki':
+            if client_name == "opswiki":
                 if not user.member.vetted_date:
-                    return Response({'error': 'Must be a vetted member.'}, status=drfstatus.HTTP_403_FORBIDDEN)
+                    return Response(
+                        {"error": "Must be a vetted member."},
+                        status=drfstatus.HTTP_403_FORBIDDEN,
+                    )
 
             try:
-                location = r.headers['location']
+                location = r.headers["location"]
             except (AttributeError, KeyError):
-                location = r._headers['location'][1]
+                location = r._headers["location"][1]
 
-            if client_name == 'vikunja':
+            if client_name == "vikunja":
                 time.sleep(1)
-            elif client_name in ['wiki_dev', 'wiki', 'opswiki']:
+            elif client_name in ["wiki_dev", "wiki", "opswiki"]:
                 pass
             else:
                 raise
 
-            return Response({'url': location})
+            return Response({"url": location})
         except Exception as e:
-            msg = getattr(r, 'content', False) or str(e)
-            logger.exception('OIDC auth view - {} - {}'.format(e.__class__.__name__, msg))
-            return Response({'error': msg}, status=drfstatus.HTTP_500_INTERNAL_SERVER_ERROR)
+            msg = getattr(r, "content", False) or str(e)
+            logger.exception(
+                "OIDC auth view - {} - {}".format(e.__class__.__name__, msg)
+            )
+            return Response(
+                {"error": msg}, status=drfstatus.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
 
 @api_view()
 def null_view(request, *args, **kwargs):
