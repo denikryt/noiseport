@@ -56,6 +56,7 @@ Each stage has one primary responsibility. Detailed stage plans must preserve th
 Rules:
 
 - backend runtime work must not include frontend migration, Ruff formatting, visual tooling, or deployment redesign;
+- backend runtime work must not copy whole directories from `upgrade-packages`; every copied file or hunk must be justified by install, import, startup, migration, or current-test compatibility;
 - backend auth migration must not include broad dependency cleanup except what is required by auth packages;
 - authserver work must stay separate unless apiserver cannot run without it;
 - frontend runtime work must not include backend compatibility fixes except a documented API contract adjustment required by the frontend;
@@ -158,36 +159,49 @@ Result: later stage plans can start from an explicit map instead of rediscoverin
 
 ### Stage 2 — Backend runtime upgrade branch
 
-Create the smallest backend branch that installs and starts on a supported backend stack.
+Create the smallest backend branch that installs, migrates, tests, and starts the main Django app on a supported backend stack.
+
+This stage must not restore `apiserver/` wholesale from `upgrade-packages`. The failed trial showed that wholesale restore mixes runtime upgrade, auth behavior migration, test behavior changes, new required fields, and Ruff formatting. Stage 2 must instead copy only the hunks required for backend runtime compatibility.
 
 Implementation direction:
 
-- decide the canonical backend dependency workflow for this branch: updated `requirements.txt`, `pyproject.toml`/`uv.lock`, or a transitional documented combination;
-- bring over only backend dependency and Django compatibility changes needed for startup;
-- avoid Ruff formatting except where a line must change for compatibility;
+- use the Stage 1 split map before moving code;
+- create the backend dependency workflow for this branch, using the umbrella default of `uv` / `pyproject.toml` unless maintainers choose otherwise;
+- bring over only backend dependency metadata and Django/Python compatibility fixes needed for install/import/startup;
 - handle removed Django APIs such as URL routing and translation imports;
 - handle required settings changes such as default auto field and cache backend only if used by the current settings;
-- keep auth behavior changes out unless they are required for import/startup.
+- include PyPDF2 / timezone compatibility only where current backend imports or checks require it;
+- if `django-rest-auth` cannot import or start on the selected Django version, include only the minimum `dj-rest-auth` package/URL/settings compatibility required to preserve the current app startup and existing auth tests;
+- do not bring auth behavior changes such as changed serializers, required profile fields, response-shape changes, or frontend auth assumptions;
+- do not bring frontend, authserver, guidebook, visual tooling, deployment redesign, or Ruff formatting.
 
 Working-state requirement:
 
+- backend dependency resolution succeeds;
 - backend install succeeds;
 - `python manage.py check` succeeds;
 - migrations run on a clean DB;
-- existing backend tests pass or any pre-existing failure is documented;
+- existing backend tests pass;
 - backend starts and `/health/` or the smallest available health route responds.
 
-Result: supported backend runtime without unrelated frontend/formatting changes.
+Failure handling:
+
+- migration/test-database failures that block the backend test suite, such as missing historical tables, are Stage 2 blockers if introduced by the runtime upgrade;
+- auth endpoint behavior changes discovered in Stage 2 must either be avoided by not copying the behavior-changing hunk, or moved to Stage 3;
+- a failing Stage 2 branch is not mergeable as the backend runtime PR. Record blockers, narrow the copied hunks, and retry.
+
+Result: supported backend runtime without unrelated auth behavior, frontend, deployment, or formatting changes.
 
 ### Stage 3 — Backend auth migration branch
 
-Move the risky auth-package migration into its own branch on top of the backend runtime upgrade.
+Move auth behavior migration into its own branch on top of the backend runtime upgrade.
 
 Implementation direction:
 
-- bring over `django-rest-auth` -> `dj-rest-auth` changes;
-- bring over required `django-allauth` settings and middleware changes;
-- verify URL names, serializers, and response shapes used by the frontend;
+- bring over any remaining `django-rest-auth` -> `dj-rest-auth` behavior changes not required for Stage 2 startup;
+- bring over required `django-allauth` settings and middleware changes not already needed by Stage 2;
+- verify URL names, serializers, validation rules, required fields, and response shapes used by the frontend;
+- preserve current frontend-observable auth behavior unless the stage plan explicitly documents an intentional change;
 - add focused regression tests only for current auth endpoints affected by the migration.
 
 Working-state requirement:
@@ -318,7 +332,7 @@ Testing must be tied to the behavior changed by each branch.
 Required by stage:
 
 - split-map stage: no product tests; verify that `plans/03_upgrade_packages_split_map.md` exists, every changed file from `upgrade-packages` is assigned or rejected, shared/conflict files are called out, and each later stage has a proposed base/stack relationship.
-- backend runtime stage: install, `manage.py check`, migrations, existing backend tests, backend start, healthcheck.
+- backend runtime stage: dependency resolution/install, `manage.py check`, clean migrations, existing backend tests, backend start, healthcheck; auth-specific failures must be avoided or assigned to Stage 3 before the Stage 2 PR is considered working.
 - auth migration stage: focused tests/smoke for login, registration, logout/password flows that exist in the current app.
 - authserver stage: dependency install, import/compile, documented start command if practical.
 - frontend runtime stage: dependency install, production build, dev start or documented blocker, login/registration route smoke.
@@ -335,7 +349,7 @@ Expected risks and required actions:
 
 - Dependency manager ambiguity: choose and document the canonical install path before changing runtime requirements.
 - `requirements.txt` vs `pyproject.toml` drift: do not leave contradictory install instructions without an explicit transition rule.
-- Auth behavior drift: protect login/registration response shapes before merging auth migration.
+- Auth behavior drift: avoid copying behavior-changing auth hunks in Stage 2; protect login/registration response shapes before merging Stage 3 auth migration.
 - Formatting hides behavior changes: keep Ruff formatting out of behavior PRs.
 - Frontend router migration breaks deep links: smoke key routes after React Router changes.
 - Date migration changes display behavior: smoke pages with date/time output.

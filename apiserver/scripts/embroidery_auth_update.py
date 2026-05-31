@@ -4,7 +4,8 @@ django.setup()
 
 import datetime
 import json
-from django.utils.timezone import now, pytz
+from django.utils.timezone import now
+from zoneinfo import ZoneInfo
 from apiserver.api import models, utils
 
 def get_member(obj):
@@ -24,7 +25,7 @@ for session in sessions:
         if student.attendance_status == 'Attended':
             member = get_member(student)
             if not member.embroidery_cert_date:
-                member.embroidery_cert_date = session.datetime.astimezone(pytz.timezone('America/Edmonton')).date()
+                member.embroidery_cert_date = session.datetime.astimezone(ZoneInfo('America/Edmonton')).date()
                 member.save()
 
 print('Done.')
