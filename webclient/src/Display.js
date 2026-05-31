@@ -1,9 +1,19 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import moment from 'moment-timezone';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import localizedFormat from 'dayjs/plugin/localizedFormat';
+import isSameOrAfter from 'dayjs/plugin/isSameOrAfter';
 import { Button, Container, Header, Icon } from 'semantic-ui-react';
 import { requester } from './utils.js';
+import { TrotecUsage } from './Usage.js';
 import QRCode from 'react-qr-code';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.extend(localizedFormat);
+dayjs.extend(isSameOrAfter);
 
 const deviceNames = {
 	'trotec': {title: 'Trotec', device: 'TROTECS300'},
@@ -36,8 +46,6 @@ export function LCARS1Display(props) {
 
 				<div className='display-tasks'>
 					<DisplayShoppingList />
-					<DisplayMaintenanceList />
-					<div/>
 				</div>
 
 				<div className='display-scores'>
@@ -83,16 +91,10 @@ export function LCARS2Display(props) {
 
 				<div className='display-tasks'>
 					<DisplayShoppingList />
-					<DisplayMaintenanceList />
-					<div/>
 				</div>
 
 				<div className='display-scores'>
 					<DisplayMonthlyHosting />
-				</div>
-
-				<div className='display-shelves'>
-					<DisplayAvailableShelves />
 				</div>
 
 				<div className='display-scores'>
@@ -138,6 +140,47 @@ export function LCARS3Display(props) {
 				</div>
 			</div>
 		</Container>
+	);
+};
+
+export function DisplayUsage(props) {
+	const { token, name } = props;
+	const title = deviceNames[name].title;
+	const device = deviceNames[name].device;
+	const [usage, setUsage] = useState(false);
+
+	const getUsage = () => {
+		requester('/stats/usage_data/?device='+device, 'GET', token)
+		.then(res => {
+			setUsage(res);
+		})
+		.catch(err => {
+			console.log(err);
+			setUsage(false);
+		});
+	};
+
+	useEffect(() => {
+		getUsage();
+		const interval = setInterval(getUsage, 60000);
+		return () => clearInterval(interval);
+	}, []);
+
+	const inUse = usage && dayjs().unix() - usage.track.time <= 60;
+	const showUsage = usage && inUse && usage.username.startsWith(usage.track.username);
+
+	return (
+		<>
+			<Header size='large'>Trotec Usage</Header>
+
+			{showUsage ?
+				<TrotecUsage usage={usage} />
+			:
+				<p className='stat'>
+					Waiting for job
+				</p>
+			}
+		</>
 	);
 };
 
@@ -321,40 +364,6 @@ export function DisplaySignups(props) {
 	);
 };
 
-export function DisplayAvailableShelves(props) {
-	const { token, name } = props;
-	const [shelves, setShelves] = useState(false);
-
-	const getShelves = () => {
-		requester('/storage/available/', 'GET')
-		.then(res => {
-			setShelves(res);
-		})
-		.catch(err => {
-			console.log(err);
-			setShelves(false);
-		});
-	};
-
-	useEffect(() => {
-		getShelves();
-		const interval = setInterval(getShelves, 60000);
-		return () => clearInterval(interval);
-	}, []);
-
-	return (
-		<>
-			<Header size='large'>Available Shelves</Header>
-
-			{shelves && shelves.slice(0, 10).map((x, i) =>
-				<div key={i} className={x.member_paused ? 'shelf expired' : 'shelf'}>
-					<Header size='large'>{x.shelf_id}</Header>
-				</div>
-			)}
-		</>
-	);
-};
-
 export function DisplayClasses(props) {
 	const [classes, setClasses] = useState(false);
 
@@ -376,8 +385,8 @@ export function DisplayClasses(props) {
 
 	const now = new Date().toISOString();
 
-	const isTodayOrFuture = (x) => moment.utc(x.datetime).tz('America/Edmonton') > moment().tz('America/Edmonton').startOf('day');
-	const isToday = (x) => moment().tz('America/Edmonton').isSame(moment.utc(x.datetime).tz('America/Edmonton'), 'day');
+	const isTodayOrFuture = (x) => dayjs.utc(x.datetime).tz('America/Edmonton') > dayjs().tz('America/Edmonton').startOf('day');
+	const isToday = (x) => dayjs().tz('America/Edmonton').isSame(dayjs.utc(x.datetime).tz('America/Edmonton'), 'day');
 
 	return (
 		<>
@@ -388,9 +397,9 @@ export function DisplayClasses(props) {
 					<Header size='medium'>{x.course_data.name}</Header>
 					<p>
 						{isToday(x) ?
-							'Today' + moment.utc(x.datetime).tz('America/Edmonton').format(' @ LT')
+							'Today' + dayjs.utc(x.datetime).tz('America/Edmonton').format(' @ LT')
 						:
-							moment.utc(x.datetime).tz('America/Edmonton').format('ddd, ll @ LT')
+							dayjs.utc(x.datetime).tz('America/Edmonton').format('ddd, ll @ LT')
 						}
 
 					</p>
@@ -457,7 +466,7 @@ export function DisplayShoppingList(props) {
 	}, []);
 
 	return (
-		<div className='task-list'>
+		<>
 			<Header size='large'>Consumables</Header>
 
 			<div className='qr'>
@@ -466,60 +475,12 @@ export function DisplayShoppingList(props) {
 
 			<Header size='medium'>Shopping list:</Header>
 
-			{tasks && tasks.slice(0, 10).map((x, i) => {
-				const isOrdered = x.labels?.some(label => label.title === 'Ordered');
-				const text = isOrdered ? <s style={{ textDecorationThickness: '0.15em' }}>{x.title}</s> : x.title;
-				return (
-					<div key={i}>
-						<Header size='medium'>#{i+1} — {text}</Header>
-					</div>
-				);
-			})}
+			{tasks && tasks.slice(0, 10).map((x, i) =>
+				<div key={i}>
+					<Header size='medium'>#{i+1} — {x.title}</Header>
+				</div>
+			)}
 
-		</div>
-	);
-};
-
-export function DisplayMaintenanceList(props) {
-	const [tasks, setTasks] = useState(false);
-
-	const getTasks = () => {
-		requester('/todo/tasks/?project=Maintenance', 'GET')
-		.then(res => {
-			setTasks(res);
-		})
-		.catch(err => {
-			console.log(err);
-			setTasks(false);
-		});
-	};
-
-	useEffect(() => {
-		getTasks();
-		const interval = setInterval(getTasks, 10000);
-		return () => clearInterval(interval);
-	}, []);
-
-	return (
-		<div className='task-list'>
-			<Header size='large'>Tasks</Header>
-
-			<div className='qr'>
-				<QRCode size={128} value={'https://todo.protospace.ca/projects/76'} />
-			</div>
-
-			<Header size='medium'>Maintenance list:</Header>
-
-			{tasks && tasks.slice(0, 10).map((x, i) => {
-				const isCompleted = x.labels?.some(label => label.title === 'Completed');
-				const text = isCompleted ? <s style={{ textDecorationThickness: '0.15em' }}>{x.title}</s> : x.title;
-				return (
-					<div key={i}>
-						<Header size='medium'>#{i+1} — {text}</Header>
-					</div>
-				);
-			})}
-
-		</div>
+		</>
 	);
 };

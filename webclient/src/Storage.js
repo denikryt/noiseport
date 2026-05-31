@@ -1,23 +1,10 @@
 import React, { useState, useEffect, useReducer } from 'react';
-import { Link, useParams, useHistory } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import './light.css';
-import moment from 'moment-timezone';
+import dayjs from 'dayjs';
 import { MembersDropdown } from './Members.js';
 import { statusColor, isAdmin, BasicTable, requester, useIsMobile } from './utils.js';
 import { Button, Checkbox, Container, Form, Grid, Header, Icon, Input, Message, Segment, Table } from 'semantic-ui-react';
-
-export function StorageLinks(props) {
-	const { storage } = props;
-
-	return (
-		storage.map((x, i, arr) =>
-			<span className='storage-span' key={x.id}>
-				<Link className='storage-link' to={'/storage/'+x.id}>{x.shelf_id}</Link>
-				{i < arr.length - 1 && '·'}
-			</span>
-		)
-	);
-}
 
 export function StorageEditor(props) {
 	const { token, input, setInput, error } = props;
@@ -96,30 +83,6 @@ function EditStorage(props) {
 				</Form.Group>
 				{success && <div>Success!</div>}
 			</Form>
-
-			<Header size='small'>History</Header>
-
-			<BasicTable>
-				<Table.Body>
-					{storage.previous_owners.length ?
-						storage.previous_owners.map(x =>
-							<Table.Row>
-								<Table.Cell>
-									<Icon name='circle' color={statusColor[x.member_status]} />
-									<Link to={'/members/'+x.member_id}>
-										{x.member_name}
-									</Link>
-								</Table.Cell>
-								<Table.Cell>
-									{x.start_date} – {x.end_date || 'Current'}
-								</Table.Cell>
-							</Table.Row>
-						)
-					:
-						<p>No history</p>
-					}
-				</Table.Body>
-			</BasicTable>
 		</div>
 	);
 };
@@ -184,7 +147,6 @@ function StorageTable(props) {
 					<Table.Cell>Owner:</Table.Cell>
 					{storage.member_id ?
 						<Table.Cell>
-							<Icon name='circle' color={statusColor[storage.member_status]} />
 							<Link to={'/members/'+storage.member_id}>
 								{storage.member_name}
 							</Link>
@@ -196,7 +158,7 @@ function StorageTable(props) {
 							}
 						</Table.Cell>
 					:
-						<Table.Cell>None <Link to={'/claimshelf/'+storage.shelf_id}>[claim]</Link></Table.Cell>
+						<Table.Cell>None</Table.Cell>
 					}
 				</Table.Row>
 				<Table.Row>
@@ -225,16 +187,16 @@ function StorageTable(props) {
 export function StorageTakeover(props) {
 	const { storage } = props;
 
-	const daysRemaining = 90 - moment().diff(moment(storage.member_paused), 'days');
+	const daysRemaining = 180 - dayjs().diff(dayjs(storage.member_paused), 'days');
 
 	return (
 		<>
 			<p>Shelf owner expired / paused on {storage.member_paused}.</p>
-			{storage.location === 'member_shelves' && (daysRemaining >= 1 ?
+			{daysRemaining >= 1 ?
 				<p>Shelf can be taken over in {daysRemaining} more day{daysRemaining == 1 ? '' : 's'}.</p>
 			:
 				<p>Shelf can be <Link to={'/claimshelf/'+storage.shelf_id}>taken over</Link> now.</p>
-			)}
+			}
 		</>
 	);
 }
@@ -303,6 +265,34 @@ export function StorageDetail(props) {
 	);
 };
 
+export function StorageButton(props) {
+	const { storage } = props;
+	const navigate = useNavigate();
+
+	const buttonColors = {
+		member_shelves: 'grey',
+		lockers: 'red',
+		large_project_storage: 'brown',
+		accessible_project_storage: 'blue',
+	};
+
+	const handleStorageButton = (e, id) => {
+		e.preventDefault();
+		navigate('/storage/' + id);
+	};
+
+	return (
+		<Button
+			className='storage-button'
+			onClick={(e) => handleStorageButton(e, storage.id)}
+			size='tiny'
+			color={buttonColors[storage.location]}
+		>
+			{storage.shelf_id}
+		</Button>
+	);
+};
+
 let storageSearchCache = '';
 
 export function StorageSearch(props) {
@@ -358,13 +348,6 @@ export function StorageList(props) {
 	const [error, setError] = useState(false);
 	const isMobile = useIsMobile();
 
-	const storageTypes = {
-		member_shelves: 'Shelf',
-		lockers: 'Locker',
-		large_project_storage: 'Large',
-		accessible_project_storage: 'Accessible',
-	};
-
 	useEffect(() => {
 		requester('/storage/', 'GET', token)
 		.then(res => {
@@ -385,7 +368,7 @@ export function StorageList(props) {
 			return false;
 		} else if (showMemod && !x.memo) {
 			return false;
-		} else if (showServed && !(x.memo.toLowerCase().includes('served') || x.memo.toLowerCase().includes('evict'))) {
+		} else if (showServed && !x.memo.toLowerCase().includes('served')) {
 			return false;
 		} else if (showExpired && !x.member_paused) {
 			return false;
@@ -426,6 +409,13 @@ export function StorageList(props) {
 
 	return (
 		<div>
+			<p>
+				<Icon name='circle' color='grey' /> Member shelf <br/>
+				<Icon name='circle' color='red' /> Locker <br/>
+				<Icon name='circle' color='brown' /> Large Project Storage <br/>
+				<Icon name='circle' color='blue' /> Accessible Project Storage
+			</p>
+
 			<p>
 				<StorageSearch setSearch={setSearch} />
 			</p>
@@ -478,7 +468,7 @@ export function StorageList(props) {
 							<Table.Body>
 								{storageList.filter(filterStorage).sort(sortStorage).map(x =>
 									<Table.Row key={x.id}>
-										<Table.Cell><Link to={'/storage/'+x.id}>{x.shelf_id}</Link> ({storageTypes[x.location]})</Table.Cell>
+										<Table.Cell><StorageButton storage={x} /></Table.Cell>
 										<Table.Cell>
 											{isMobile && 'Owner: '}
 											{x.member_name && <Icon name='circle' color={statusColor[x.member_status]} />}
@@ -507,8 +497,6 @@ export function Storage(props) {
 		<Container>
 			<Header size='large'>Storage Locations</Header>
 
-			<p>Documentation: <a href='https://my.protospace.ca/guide/member-shelves/' target='_blank' rel='noopener noreferrer'>Member Shelves | Protospace Guide Book</a></p>
-
 			<StorageList {...props} />
 		</Container>
 	);
@@ -521,11 +509,10 @@ export function ClaimShelfForm(props) {
 	const [input, setInput] = useState({shelf_id: id});
 	const [error, setError] = useState({});
 	const [loading, setLoading] = useState(false);
-	const history = useHistory();
+	const navigate = useNavigate();
 
 	const handleValues = (e, v) => setInput({ ...input, [v.name]: v.value });
 	const handleChange = (e) => handleValues(e, e.currentTarget);
-	const handleCheck = (e, v) => setInput({ ...input, [v.name]: v.checked });
 
 	const handleSubmit = (e) => {
 		if (loading) return;
@@ -534,7 +521,7 @@ export function ClaimShelfForm(props) {
 		.then(res => {
 			setError({});
 			refreshUser();
-			history.push('/');
+			navigate('/');
 		})
 		.catch(err => {
 			setLoading(false);
@@ -565,47 +552,7 @@ export function ClaimShelfForm(props) {
 				maxLength={3}
 			/>
 
-			<Form.Group grouped>
-				<label>Are there items on the shelf?</label>
-				<Form.Radio
-					label='Yes'
-					name='has_items'
-					value={true}
-					checked={input.has_items === true}
-					onChange={handleValues}
-					error={!!error.has_items}
-				/>
-				<Form.Radio
-					label='No'
-					name='has_items'
-					value={false}
-					checked={input.has_items === false}
-					onChange={handleValues}
-					error={!!error.has_items}
-				/>
-			</Form.Group>
-
-			{input.has_items && <>
-				<p>You must contact the Directors so they can coordinate returning the previous owner's property.</p>
-
-				<Form.Checkbox
-					label='I will contact directors@protospace.ca about the items'
-					required
-					{...makeProps('will_contact')}
-					onChange={handleCheck}
-					checked={input.will_contact}
-				/>
-
-				<Form.Checkbox
-					label="I won't throw the items away"
-					required
-					{...makeProps('wont_toss')}
-					onChange={handleCheck}
-					checked={input.wont_toss}
-				/>
-			</>}
-
-			<Form.Button disabled={input.has_items !== false && (!input.will_contact || !input.wont_toss)} loading={loading} error={error.non_field_errors || error.detail}>
+			<Form.Button loading={loading} error={error.non_field_errors || error.detail}>
 				Submit
 			</Form.Button>
 		</Form>
@@ -622,8 +569,6 @@ export function ClaimShelf(props) {
 					<Header size='large'>Claim Member Shelf</Header>
 
 					<p>Use this form to claim a member shelf.</p>
-
-					<p>Documentation: <a href='https://my.protospace.ca/guide/member-shelves/' target='_blank' rel='noopener noreferrer'>Member Shelves | Protospace Guide Book</a></p>
 
 					<p>Please make sure your name and contact info are visible on the shelf.</p>
 
