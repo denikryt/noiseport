@@ -69,9 +69,9 @@ Result in this environment: not completed.
 
 Reason: this sandbox does not have a usable Yarn 1 binary available without network access. Corepack attempted to fetch Yarn metadata from the npm registry and failed with DNS/network errors. An attempt to use a bundled Yarn binary also timed out during dependency resolution. npm was not used as a replacement because the umbrella plan keeps Yarn as the canonical frontend workflow for this stage and excludes `package-lock.json`.
 
-## External Verification Required
+## External Verification
 
-A reviewer with normal registry access should run:
+A reviewer with normal registry access ran:
 
 ```bash
 cd webclient
@@ -80,11 +80,16 @@ corepack yarn install --frozen-lockfile
 corepack yarn build
 ```
 
-Expected result:
+Observed result:
 
-- install succeeds using `yarn.lock`;
-- production build succeeds without `NODE_OPTIONS=--openssl-legacy-provider`;
-- no `package-lock.json` is generated or committed.
+- `corepack yarn install --frozen-lockfile` succeeded;
+- initial build failed because `react-datetime@3.3.1` still requires `moment`;
+- `corepack yarn add moment@^2.30.1` updated `package.json` and `yarn.lock`;
+- `corepack yarn build` succeeded;
+- build completed with existing ESLint warnings;
+- no `NODE_OPTIONS=--openssl-legacy-provider` was required.
+
+Stage 5 keeps `moment` intentionally. Removing `moment` belongs to the later date-library migration stage, because `react-datetime` is still part of the current frontend runtime dependency graph.
 
 ## Known Baseline Note
 
@@ -98,4 +103,5 @@ The old frontend baseline used `react-scripts@3.4.1` and `webpack@4`, which fail
 - npm lockfile excluded: yes.
 - Yarn lockfile retained: yes.
 - Static checks pass: yes.
-- Production build verified locally: no, environment-limited; external verification required.
+- Production build verified externally with Yarn: yes.
+- Local sandbox production build verification: no, environment-limited.
