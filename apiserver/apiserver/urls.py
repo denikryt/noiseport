@@ -48,6 +48,7 @@ urlpatterns = [
     re_path(r'^password/change/', views.PasswordChangeView.as_view(), name='rest_password_change'),
     re_path(r'^registration/', views.RegistrationView.as_view(), name='rest_name_register'),
     re_path(r'^user/', views.UserView.as_view(), name='user'),
+    re_path(r'^health/', views.HealthCheckView.as_view(), name='health'),
     re_path(r'^ping/', views.PingView.as_view(), name='ping'),
     re_path(r'^paste/', views.PasteView.as_view(), name='paste'),
     re_path(r'^backup/', views.BackupView.as_view(), name='backup'),

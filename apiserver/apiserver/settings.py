@@ -22,6 +22,20 @@ from . import secrets
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ['1', 'true', 'yes', 'on']
+
+
+def env_list(name, default=None):
+    value = os.environ.get(name)
+    if value is None:
+        return default or []
+    return [item.strip() for item in value.split(',') if item.strip()]
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.0/howto/deployment/checklist/
 
@@ -29,18 +43,18 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRET_KEY = secrets.DJANGO_SECRET_KEY or 'OaOBN2E+brpoRyDMlTD9eTE5PgBtkkl+L7Bzt6pQ5Qr3GS82SH'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG_ENV = os.environ.get('DEBUG', False)
-BINDALL_ENV = os.environ.get('BINDALL', False)
-DEBUG = DEBUG_ENV or False
+DEBUG = env_bool('DEBUG', False)
+BINDALL_ENV = env_bool('BINDALL', False)
 
 
-PRODUCTION_HOST = 'my.protospace.ca'
+PRODUCTION_HOST = os.environ.get('NOISEPORT_PUBLIC_HOST', 'my.protospace.ca')
+API_HOST = os.environ.get('NOISEPORT_API_HOST', 'api.' + PRODUCTION_HOST)
+STATIC_HOST = os.environ.get('NOISEPORT_STATIC_HOST', 'static.' + PRODUCTION_HOST)
+FRONTEND_HOST = os.environ.get('NOISEPORT_FRONTEND_HOST', PRODUCTION_HOST)
 
 
 # production hosts
-ALLOWED_HOSTS = [
-    'api.' + PRODUCTION_HOST,
-]
+ALLOWED_HOSTS = env_list('NOISEPORT_ALLOWED_HOSTS', [API_HOST])
 
 if DEBUG:
     ALLOWED_HOSTS += [
@@ -131,7 +145,7 @@ WSGI_APPLICATION = 'apiserver.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'data/db.sqlite3'),
+        'NAME': os.environ.get('NOISEPORT_SQLITE_PATH', os.path.join(BASE_DIR, 'data/db.sqlite3')),
         'OPTIONS': {
             'timeout': 20,  # increased because generate_backups.py blocks
         },
@@ -149,8 +163,11 @@ if 'test' in sys.argv:
 else:
     CACHES = {
         'default': {
-            'BACKEND': 'django.core.cache.backends.memcached.PyMemcacheCache',
-            'LOCATION': '127.0.0.1:11211',
+            'BACKEND': os.environ.get(
+                'NOISEPORT_CACHE_BACKEND',
+                'django.core.cache.backends.memcached.PyMemcacheCache',
+            ),
+            'LOCATION': os.environ.get('NOISEPORT_MEMCACHED_LOCATION', '127.0.0.1:11211'),
             'TIMEOUT': None,
         }
     }
@@ -210,8 +227,8 @@ if DEBUG:
     MEDIA_URL = 'static/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'data/static')
 else:
-    STATIC_URL = 'https://static.{}/'.format(PRODUCTION_HOST)
-    STATIC_ROOT = os.path.join(BASE_DIR, 'data/static')
+    STATIC_URL = os.environ.get('NOISEPORT_STATIC_URL', 'https://{}/'.format(STATIC_HOST))
+    STATIC_ROOT = os.environ.get('NOISEPORT_STATIC_ROOT', os.path.join(BASE_DIR, 'data/static'))
 
 
 DEFAULT_RENDERER_CLASSES = (
@@ -301,7 +318,7 @@ ACCOUNT_PRESERVE_USERNAME_CASING = False
 if DEBUG:
     LOGIN_URL = 'https://spaceport.dns.t0.vc/oidc'
 else:
-    LOGIN_URL = 'https://my.protospace.ca/oidc'
+    LOGIN_URL = os.environ.get('NOISEPORT_LOGIN_URL', 'https://{}/oidc'.format(FRONTEND_HOST))
 
 OIDC_EXTRA_SCOPE_CLAIMS = 'apiserver.api.utils.CustomScopeClaims'
 OIDC_IDTOKEN_INCLUDE_CLAIMS = True
@@ -319,7 +336,7 @@ EMAIL_HOST_USER = secrets.EMAIL_USER
 EMAIL_HOST_PASSWORD = secrets.EMAIL_PASS
 EMAIL_USE_TLS = True
 EMAIL_USE_SSL = False
-DEFAULT_FROM_EMAIL = 'Protospace Portal <portal@mg.protospace.ca>'
+DEFAULT_FROM_EMAIL = os.environ.get('NOISEPORT_DEFAULT_FROM_EMAIL', 'Protospace Portal <portal@mg.protospace.ca>')
 
 if DEBUG: logger.info('Debug mode ON')
 logger.info('Test logging for each thread')

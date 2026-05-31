@@ -17,6 +17,12 @@
 - [Web Client Development Setup](dev_webclient.md)
 - [Running the Development Setup](dev_running.md)
 
+### Deployment
+
+- [Deploy Notes](deploy/README.md)
+- [Noisebridge Infrastructure Changes](deploy/noisebridge_infra_changes.md)
+- [Deployment Verification](deploy/deployment_verification.md)
+
 ### Integrations
 
 - [Integrations Server](Integrations%20Server.md)

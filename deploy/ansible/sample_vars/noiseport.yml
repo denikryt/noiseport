@@ -1,0 +1,22 @@
+noiseport_public_host: noiseport-staging.noisebridge.net
+noiseport_api_host: noiseport-staging.noisebridge.net
+noiseport_frontend_host: noiseport-staging.noisebridge.net
+noiseport_allowed_hosts:
+  - noiseport-staging.noisebridge.net
+  - localhost
+noiseport_install_dir: /srv/noiseport
+noiseport_uv_path: /usr/local/bin/uv
+noiseport_app_dir: /srv/noiseport/current
+noiseport_data_dir: /var/lib/noiseport
+noiseport_sqlite_path: /var/lib/noiseport/db.sqlite3
+noiseport_static_root: /var/lib/noiseport/static
+noiseport_memcached_location: 127.0.0.1:11211
+noiseport_bind_host: 127.0.0.1
+noiseport_bind_port: 8000
+noiseport_user: noiseport
+noiseport_group: noiseport
+noiseport_django_secret_key: local-smoke-only-not-a-real-secret
+noiseport_admin_random: admin-smoke
+noiseport_ipn_random: ''
+noiseport_default_from_email: Noiseport <noiseport@example.invalid>
+noiseport_output_dir: /tmp/noiseport-ansible-smoke
