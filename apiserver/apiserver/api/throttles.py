@@ -53,7 +53,9 @@ class LoggingThrottle(throttling.BaseThrottle):
             if type(request.data) is not dict:
                 data = request.data.dict()
             else:
-                data = request.data
+                # Redaction is only for logs. Copy the parsed payload so auth serializers
+                # and other views still receive the original submitted password fields.
+                data = request.data.copy()
             for key in ['password', 'password1', 'password2', 'old_password', 'new_password1', 'new_password2']:
                 if key in data:
                     data[key] = '[CENSORED]'
