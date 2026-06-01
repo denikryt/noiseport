@@ -71,18 +71,11 @@ Create the local env file first. Docker Compose requires it because `docker-comp
 cp .env.example .env
 docker compose build
 docker compose up -d
-```
 
-Run backend checks inside the backend container with `uv run`:
-
-```sh
+scripts/check_frontend.sh
 docker compose exec -T backend uv run python manage.py check
-docker compose exec -T backend uv run python manage.py migrate --noinput
-```
+docker compose exec -T backend uv run python manage.py migrate --run-syncdb --noinput
 
-Run the test suite with production-like registration settings. The Compose dev service sets `DEBUG=true` and `BINDALL=true` for local interactive use; those settings intentionally allow registration from non-Protospace IPs and would invalidate the wrong-IP registration test.
-
-```sh
 docker compose exec -T \
   -e DEBUG=false \
   -e BINDALL=false \
@@ -96,9 +89,9 @@ Expected result: 48 tests pass.
 Verify the running services:
 
 ```sh
->>>>>>> 37f0e938d (Trim deploy verification docs)
 curl -fsS http://127.0.0.1:8000/health/
 curl -I -fsS http://127.0.0.1:3001/ | head -n 1
+docker compose down
 ```
 
 ## Scope

@@ -76,7 +76,7 @@ Backend install/start commands:
 ```sh
 cd /srv/noiseport/current/apiserver
 uv sync --frozen
-uv run python manage.py migrate --noinput
+uv run python manage.py migrate --run-syncdb --noinput
 uv run gunicorn apiserver.wsgi:application --bind 127.0.0.1:8000
 ```
 

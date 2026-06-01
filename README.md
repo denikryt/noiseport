@@ -38,7 +38,7 @@ Useful checks:
 
 ```sh
 docker compose exec backend uv run python manage.py check
-docker compose exec backend uv run python manage.py migrate --noinput
+docker compose exec backend uv run python manage.py migrate --run-syncdb --noinput
 docker compose exec backend uv run python manage.py test
 curl http://127.0.0.1:8000/health/
 docker compose down -v

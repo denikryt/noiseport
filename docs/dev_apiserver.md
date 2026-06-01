@@ -38,7 +38,7 @@ export NOISEPORT_CACHE_BACKEND=django.core.cache.backends.memcached.PyMemcacheCa
 ## Initialize Database
 
 ```sh
-uv run python manage.py migrate --noinput
+uv run python manage.py migrate --run-syncdb --noinput
 ```
 
 Do not run `makemigrations` as part of ordinary setup.

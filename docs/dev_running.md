@@ -11,7 +11,7 @@ cd apiserver
 cp apiserver/secrets.py.example apiserver/secrets.py  # if missing
 mkdir -p data
 uv sync --frozen
-DEBUG=true BINDALL=true uv run python manage.py migrate --noinput
+DEBUG=true BINDALL=true uv run python manage.py migrate --run-syncdb --noinput
 DEBUG=true BINDALL=true uv run python manage.py runserver 0.0.0.0:8000
 ```
 
