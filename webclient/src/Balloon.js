@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useReducer, useRef } from 'react';
-import moment from 'moment-timezone';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import duration from 'dayjs/plugin/duration';
 import * as THREE from 'three/build/three.module';
 import { requester, useIsMobile, useWindowSize } from './utils.js';
 import { parseEpak } from './utils-balloon.js';
 import './balloon.css';
+
+dayjs.extend(utc);
+dayjs.extend(duration);
 
 function InfoModal(props) {
 	const { url, onClose } = props;
@@ -59,13 +64,13 @@ function TimeAgo(props) {
 			setTimeAgo('...');
 			return;
 		}
-		const lastPositionTime = moment.utc(time);
+		const lastPositionTime = dayjs.utc(time);
 		const timer = setInterval(() => {
-			const now = moment();
-			const duration = moment.duration(now.diff(lastPositionTime));
-			const hours = String(Math.floor(duration.asHours())).padStart(2, '0');
-			const minutes = String(duration.minutes()).padStart(2, '0');
-			const secondsWithDecimal = (duration.seconds() + duration.milliseconds() / 1000).toFixed(1);
+			const now = dayjs();
+			const elapsed = dayjs.duration(now.diff(lastPositionTime));
+			const hours = String(Math.floor(elapsed.asHours())).padStart(2, '0');
+			const minutes = String(elapsed.minutes()).padStart(2, '0');
+			const secondsWithDecimal = (elapsed.seconds() + elapsed.milliseconds() / 1000).toFixed(1);
 			const paddedSeconds = secondsWithDecimal.padStart(4, '0');
 			setTimeAgo(`${hours}h ${minutes}m ${paddedSeconds}s ago`);
 		}, 100);
@@ -84,14 +89,14 @@ function MissionDuration(props) {
 			setMissionDuration('...');
 			return;
 		}
-		const startTimeMoment = moment.utc(startTime);
+		const missionStart = dayjs.utc(startTime);
 		const timer = setInterval(() => {
-			const now = moment();
-			const duration = moment.duration(now.diff(startTimeMoment));
-			const days = Math.floor(duration.asDays());
-			const hours = String(duration.hours()).padStart(2, '0');
-			const minutes = String(duration.minutes()).padStart(2, '0');
-			const secondsWithDecimal = (duration.seconds() + duration.milliseconds() / 1000).toFixed(1);
+			const now = dayjs();
+			const elapsed = dayjs.duration(now.diff(missionStart));
+			const days = Math.floor(elapsed.asDays());
+			const hours = String(elapsed.hours()).padStart(2, '0');
+			const minutes = String(elapsed.minutes()).padStart(2, '0');
+			const secondsWithDecimal = (elapsed.seconds() + elapsed.milliseconds() / 1000).toFixed(1);
 			const paddedSeconds = secondsWithDecimal.padStart(4, '0');
 			setMissionDuration(`L+${days}d ${hours}:${minutes}:${paddedSeconds}`);
 		}, 100);
