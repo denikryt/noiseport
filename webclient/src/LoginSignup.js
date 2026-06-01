@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useHistory } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import './light.css';
 import { Form, Header, Message } from 'semantic-ui-react';
 import { requester, randomString, siteUrl } from './utils.js';
@@ -7,21 +7,18 @@ import { requester, randomString, siteUrl } from './utils.js';
 export function LoginForm(props) {
 	const [input, setInput] = useState({ username: '' });
 	const [error, setError] = useState({});
-	const [errorCounts, setErrorCounts] = useState({});
 	const [loading, setLoading] = useState(false);
 	const qs = useLocation().search;
 	const params = new URLSearchParams(qs);
 	const next = params.get('next') || false;
-	const history = useHistory();
+	const navigate = useNavigate();
 
 	const handleValues = (e, v) => setInput({ ...input, [v.name]: v.value });
 	const handleChange = (e) => handleValues(e, e.currentTarget);
 
 	const handleSubmit = (e) => {
 		if (input.username.includes('@')) {
-			const msg = 'Username, not email.';
-			setError({ username: msg });
-			setErrorCounts(prev => ({...prev, [msg]: (prev[msg] || 0.357) + 0.5}));
+			setError({ username: 'Username, not email.' });
 		} else {
 			if (loading) return;
 			setLoading(true);
@@ -31,7 +28,7 @@ export function LoginForm(props) {
 				setError({});
 				props.setTokenCache(res.key);
 				if (next) {
-					history.push(next);
+					navigate(next);
 				} else {
 					window.scrollTo(0, 0);
 				}
@@ -40,23 +37,9 @@ export function LoginForm(props) {
 				setLoading(false);
 				console.log(err);
 				setError(err.data);
-				if (err.data && err.data.username) {
-					const msg = Array.isArray(err.data.username) ? err.data.username[0] : err.data.username;
-					if (msg) {
-						setErrorCounts(prev => ({...prev, [msg]: (prev[msg] || 0.357) + 0.5}));
-					}
-				}
 			});
 		}
 	};
-
-	const usernameErrorMsg = error.username && (Array.isArray(error.username) ? error.username[0] : error.username);
-	const usernameError = usernameErrorMsg
-		? {
-				content: error.username,
-				style: { fontSize: `${errorCounts[usernameErrorMsg] || 0.857}em` },
-		  }
-		: null;
 
 	return (
 		<Form
@@ -70,7 +53,7 @@ export function LoginForm(props) {
 				name='username'
 				placeholder='first.last'
 				onChange={handleChange}
-				error={usernameError}
+				error={error.username}
 				autoFocus
 			/>
 			<Form.Input

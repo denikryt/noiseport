@@ -1,6 +1,10 @@
-import React, { useState, useEffect, useReducer, useRef } from 'react';
-import { Link, useParams, useHistory } from 'react-router-dom';
-import moment from 'moment-timezone';
+import React, { useState, useEffect, useReducer } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import localizedFormat from 'dayjs/plugin/localizedFormat';
+import relativeTime from 'dayjs/plugin/relativeTime';
 import QRCode from 'react-qr-code';
 import './light.css';
 import { Button, Container, Divider, Grid, Header, Icon, Image, Message, Popup, Segment, Table } from 'semantic-ui-react';
@@ -8,20 +12,23 @@ import { statusColor, BasicTable, siteUrl, staticUrl, requester, isAdmin } from 
 import { LoginForm, SignupForm } from './LoginSignup.js';
 import { AccountForm } from './Account.js';
 import { VestaboardForm, SignForm } from './Sign.js';
-import { DrawingCanvas } from './Draw.js';
+import { StorageButton } from './Storage.js';
 import { PayPalSubscribeDeal } from './PayPal.js';
-import { StorageLinks } from './Storage.js';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.extend(localizedFormat);
+dayjs.extend(relativeTime);
 
 function MemberInfo(props) {
 	const user = props.user;
 	const member = user.member;
-	const history = useHistory();
 
 	const lastTrans = user.transactions?.slice(0,3);
 	const lastTrain = user.training?.sort((a, b) => a.session.datetime < b.session.datetime ? 1 : -1).slice(0,3);
 	const lastCard = user.cards?.filter(x => x.last_seen).sort((a, b) => a.last_seen < b.last_seen ? 1 : -1)[0];
 
-	const weekAgo = moment().subtract(1, 'weeks').toISOString();
+	const weekAgo = dayjs().subtract(1, 'weeks').toISOString();
 	const unpaidTraining = user.training?.filter(x => x.attendance_status === 'Waiting for payment' && x.session.datetime > weekAgo);
 
 	return (
@@ -59,7 +66,7 @@ function MemberInfo(props) {
 							</Table.Row>
 							<Table.Row>
 								<Table.Cell>Paid until:</Table.Cell>
-								<Table.Cell>{member.expire_date ? moment(member.expire_date).format('ll') : 'Unknown'}</Table.Cell>
+								<Table.Cell>{member.expire_date ? dayjs(member.expire_date).format('ll') : 'Unknown'}</Table.Cell>
 							</Table.Row>
 							<Table.Row>
 								<Table.Cell>Protocoin:</Table.Cell>
@@ -69,7 +76,9 @@ function MemberInfo(props) {
 								<Table.Cell>Shelf:</Table.Cell>
 								<Table.Cell>
 									{user.storage.length ?
-										<StorageLinks storage={user.storage} />
+										user.storage.sort((a, b) => a.location === 'member_shelves' ? -1 : 1).map((x, i) =>
+											<StorageButton storage={x} />
+										)
 									:
 										<>None <Link to='/claimshelf'>[claim]</Link></>
 									}
@@ -118,7 +127,7 @@ function MemberInfo(props) {
 						lastTrain.map(x =>
 							<Table.Row key={x.id}>
 								<Table.Cell style={{ minWidth: '8rem' }}>
-									<Link to={'/classes/'+x.session.id}>{moment(x.session.datetime).tz('America/Edmonton').format('ll')}</Link>
+									<Link to={'/classes/'+x.session.id}>{dayjs(x.session.datetime).tz('America/Edmonton').format('ll')}</Link>
 								</Table.Cell>
 								<Table.Cell>{x.session.course_data.name}</Table.Cell>
 							</Table.Row>
@@ -141,7 +150,7 @@ function MemberInfo(props) {
 						lastTrans.map(x =>
 							<Table.Row key={x.id}>
 								<Table.Cell style={{ minWidth: '8rem' }}>
-									<Link to={'/transactions/'+x.id}>{moment(x.date).format('ll')}</Link>
+									<Link to={'/transactions/'+x.id}>{dayjs(x.date).format('ll')}</Link>
 								</Table.Cell>
 								<Table.Cell>{x.account_type}</Table.Cell>
 								<Table.Cell>{x.protocoin !== '0.00' ? '₱ ' + x.protocoin : '$ ' + x.amount}</Table.Cell>
@@ -163,15 +172,15 @@ function MemberInfo(props) {
 				<Table.Body>
 					<Table.Row>
 						<Table.Cell>Application:</Table.Cell>
-						<Table.Cell>{member.application_date ? moment(member.application_date).format('ll') : 'Unknown'}</Table.Cell>
+						<Table.Cell>{member.application_date ? dayjs(member.application_date).format('ll') : 'Unknown'}</Table.Cell>
 					</Table.Row>
 					<Table.Row>
 						<Table.Cell>Start:</Table.Cell>
-						<Table.Cell>{member.current_start_date ? moment(member.current_start_date).format('ll') : 'Unknown'}</Table.Cell>
+						<Table.Cell>{member.current_start_date ? dayjs(member.current_start_date).format('ll') : 'Unknown'}</Table.Cell>
 					</Table.Row>
 					<Table.Row>
 						<Table.Cell>Vetted:</Table.Cell>
-						<Table.Cell>{member.vetted_date ? moment(member.vetted_date).format('ll') : 'Not vetted'}</Table.Cell>
+						<Table.Cell>{member.vetted_date ? dayjs(member.vetted_date).format('ll') : 'Not vetted'}</Table.Cell>
 					</Table.Row>
 					<Table.Row>
 						<Table.Cell>Monthly dues:</Table.Cell>
@@ -182,9 +191,9 @@ function MemberInfo(props) {
 						<Table.Cell>
 							{lastCard && lastCard.last_seen ?
 								lastCard.last_seen > '2021-11-14T02:01:35.415685Z' ?
-									moment.utc(lastCard.last_seen).tz('America/Edmonton').format('lll')
+									dayjs.utc(lastCard.last_seen).tz('America/Edmonton').format('lll')
 								:
-									moment.utc(lastCard.last_seen).tz('America/Edmonton').format('ll')
+									dayjs.utc(lastCard.last_seen).tz('America/Edmonton').format('ll')
 							:
 								'Unknown'
 							}
@@ -232,13 +241,13 @@ export function Home(props) {
 
 	const getStat = (x) => stats && stats[x] ? stats[x] : 'Unknown';
 	const getZeroStat = (x) => stats && stats[x] ? stats[x] : '0';
-	const getDateStat = (x) => stats && stats[x] ? moment.utc(stats[x]).tz('America/Edmonton').format('MMM Do @ LT') : 'Unknown';
-	const showMeetingLink = () => stats && stats['next_meeting'] && moment().add(30, 'minutes').isAfter(moment.utc(stats['next_meeting']));
+	const getDateStat = (x) => stats && stats[x] ? dayjs.utc(stats[x]).tz('America/Edmonton').format('MMM Do @ LT') : 'Unknown';
+	const showMeetingLink = () => stats && stats['next_meeting'] && dayjs().add(30, 'minutes').isAfter(dayjs.utc(stats['next_meeting']));
 
 	const getNextStat = (x) => {
 		if (stats && stats[x]) {
-			const datetime = moment.utc(stats[x].datetime).tz('America/Edmonton');
-			if (datetime.isSame(moment().tz('America/Edmonton'), 'day') ) {
+			const datetime = dayjs.utc(stats[x].datetime).tz('America/Edmonton');
+			if (datetime.isSame(dayjs().tz('America/Edmonton'), 'day') ) {
 				return <>{datetime.format('LT')} | <Link to={'/classes/' + stats[x].id}>{stats[x].name}</Link></>;
 			} else {
 				return <>{datetime.format('MMM Do')} | <Link to={'/classes/' + stats[x].id}>{stats[x].name}</Link></>;
@@ -251,54 +260,21 @@ export function Home(props) {
 	const mcPlayers = stats && stats['minecraft_players'] ? stats['minecraft_players'] : [];
 	const mumbleUsers = stats && stats['mumble_users'] ? stats['mumble_users'] : [];
 
-	const getTrackStat = (x) => stats && stats.track && stats.track[x] ? moment().unix() - stats.track[x]['time'] > 60 ? 'Free' : 'In Use' : 'Unknown';
-	const getTrackLast = (x) => stats && stats.track && stats.track[x] ? moment.unix(stats.track[x]['time']).tz('America/Edmonton').format('llll') : 'Unknown';
-	const getTrackAgo = (x) => stats && stats.track && stats.track[x] ? moment.unix(stats.track[x]['time']).tz('America/Edmonton').fromNow() : '';
+	const getTrackStat = (x) => stats && stats.track && stats.track[x] ? dayjs().unix() - stats.track[x]['time'] > 60 ? 'Free' : 'In Use' : 'Unknown';
+	const getTrackLast = (x) => stats && stats.track && stats.track[x] ? dayjs.unix(stats.track[x]['time']).tz('America/Edmonton').format('llll') : 'Unknown';
+	const getTrackAgo = (x) => stats && stats.track && stats.track[x] ? dayjs.unix(stats.track[x]['time']).tz('America/Edmonton').fromNow() : '';
 	const getTrackName = (x) => stats && stats.track && stats.track[x] && stats.track[x]['first_name'] ? stats.track[x]['first_name'] : 'Unknown';
 
 	const getScannerStat = (name) => stats?.scanner3d?.[name]?.status || 'Unknown';
-	const getScannerLast = (name) => stats?.scanner3d?.[name] ? moment.unix(stats.scanner3d[name]['time']).tz('America/Edmonton').format('llll') : 'Unknown';
-	const getScannerAgo = (name) => stats?.scanner3d?.[name] ? moment.unix(stats.scanner3d[name]['time']).tz('America/Edmonton').fromNow() : '';
+	const getScannerLast = (name) => stats?.scanner3d?.[name] ? dayjs.unix(stats.scanner3d[name]['time']).tz('America/Edmonton').format('llll') : 'Unknown';
+	const getScannerAgo = (name) => stats?.scanner3d?.[name] ? dayjs.unix(stats.scanner3d[name]['time']).tz('America/Edmonton').fromNow() : '';
 	const getScannerName = (name) => stats?.scanner3d?.[name]?.['first_name'] ? stats.scanner3d[name]['first_name'] : 'Unknown';
 
-	const getBalloonStat = () => {
-		if (!stats?.protoballoon?.last?.time) {
-			return 'Unknown';
-		}
-		const balloonTime = moment.utc(stats.protoballoon.last.time);
-		const duration = moment.duration(moment().diff(balloonTime));
+	const alarmStat = (x) => stats && stats.alarm && dayjs().unix() - stats.alarm.time < 60*60*24 ? stats.alarm.data : 'Unknown';
+	const alarmUpdateLast = (x) => stats && stats.alarm ? dayjs.unix(stats.alarm.time).tz('America/Edmonton').format('llll') : 'Unknown';
+	const alarmUpdateAgo = (x) => stats && stats.alarm ? dayjs.unix(stats.alarm.time).tz('America/Edmonton').fromNow() : 'Unknown';
 
-		if (duration.asSeconds() < 0) {
-			return 'Unknown';
-		}
-
-		if (duration.asMinutes() < 1) {
-			return 'seen 0m ago';
-		}
-
-		const days = duration.days();
-		const hours = duration.hours();
-		const minutes = duration.minutes();
-
-		let timeParts = [];
-		if (days > 0) {
-			timeParts.push(`${days}d`);
-		}
-		if (hours > 0) {
-			timeParts.push(`${hours}h`);
-		}
-		if (minutes > 0) {
-			timeParts.push(`${minutes}m`);
-		}
-
-		return `seen ${timeParts.join('')} ago`;
-	};
-
-	const alarmStat = (x) => stats && stats.alarm && moment().unix() - stats.alarm.time < 60*60*24 ? stats.alarm.data : 'Unknown';
-	const alarmUpdateLast = (x) => stats && stats.alarm ? moment.unix(stats.alarm.time).tz('America/Edmonton').format('llll') : 'Unknown';
-	const alarmUpdateAgo = (x) => stats && stats.alarm ? moment.unix(stats.alarm.time).tz('America/Edmonton').fromNow() : 'Unknown';
-
-	const closedStat = (x) => stats && stats.closing ? moment().unix() > stats.closing['time'] ? 'No host' : 'Open until ' + stats.closing['time_str'] + ' with ' + stats.closing['first_name'] : 'Unknown';
+	const closedStat = (x) => stats && stats.closing ? dayjs().unix() > stats.closing['time'] ? 'No host' : 'Open until ' + stats.closing['time_str'] + ' with ' + stats.closing['first_name'] : 'Unknown';
 
 	const p1sPrinter3dStat = (x) => {
 		const data = stats?.printer3d?.[x];
@@ -316,19 +292,7 @@ export function Home(props) {
 		if (printer_state === 'Running' && info?.current_layer === 0) {
 			return 'Initializing';  // because it has non-zero percentage which may be confusing
 		} else if (printer_state === 'Running') {
-			let time_str = '';
-			const mins = parseInt(info?.remaining_time, 10);
-			if (!isNaN(mins)) {
-				if (mins < 1) {
-					time_str = '0m';
-				} else {
-					const h = Math.floor(mins / 60);
-					const m = Math.floor(mins % 60);
-					if (h > 0) time_str += h + 'h';
-					if (m > 0) time_str += m + 'm';
-				}
-			}
-			return info?.current_layer + ' / ' + info?.total_layers + ' (' + info?.print_percentage + '%) ' + time_str;
+			return 'Layer ' + info?.current_layer + ' / ' + info?.total_layers + ' (' + info?.print_percentage + '%)';
 		} else {
 			return printer_state;
 		}
@@ -366,30 +330,6 @@ export function Home(props) {
 		localStorage.setItem('darkmode', true);
 	};
 
-	const renderShoppingListItems = (shoppingList) => {
-		if (!shoppingList?.length) {
-			return null;
-		}
-
-		return shoppingList.map((item, index) => {
-			const text = item.labels?.includes('Ordered') ? <s style={{ textDecorationThickness: '0.15em' }}>{item.title}</s> : item.title;
-			const separator = index < shoppingList.length - 1 ? ', ' : '';
-			return <React.Fragment key={index}>{text}{separator}</React.Fragment>;
-		});
-	};
-
-	const renderMaintenanceListItems = (maintenanceList) => {
-		if (!maintenanceList?.length) {
-			return null;
-		}
-
-		return maintenanceList.map((item, index) => {
-			const text = item.labels?.includes('Completed') ? <s style={{ textDecorationThickness: '0.15em' }}>{item.title}</s> : item.title;
-			const separator = index < maintenanceList.length - 1 ? ', ' : '';
-			return <React.Fragment key={index}>{text}{separator}</React.Fragment>;
-		});
-	};
-
 
 	return (
 		<Container>
@@ -411,8 +351,7 @@ export function Home(props) {
 									<p>
 										Hosting status: <b>{closedStat()}</b><br/>
 										This indicates when a volunteer has offered to host new members (you) at the space. You can show up and ring the doorbell when it's "open".<br/>
-										<a href='https://forum.protospace.ca/t/view-hosting-alerts-or-configure-notifications/8427' target='_blank' rel='noopener noreferrer'>View hosting alerts and configure notifications</a> (login first).<br/>
-										<a href='https://forum.protospace.ca/c/administrivia/occupancy/15' target='_blank' rel='noopener noreferrer'>"Find a Host"</a> on the forums (login first).<br/><br/>
+										<a href='https://forum.protospace.ca/t/view-hosting-alerts-or-configure-notifications/8427' target='_blank' rel='noopener noreferrer'>View hosting alerts and configure notifications</a> (login first).<br/><br/>
 									</p>
 								}
 
@@ -436,7 +375,7 @@ export function Home(props) {
 						<Segment>
 							<Header size='medium'>Quick Links</Header>
 							<p><a href='https://protospace.ca/' target='_blank' rel='noopener noreferrer'>Main Website</a></p>
-							<p><a href='https://wiki.protospace.ca/Welcome_to_Protospace' target='_blank' rel='noopener noreferrer'>Protospace Wiki</a></p>
+							<p><a href='https://wiki.protospace.ca/Welcome_to_Protospace' target='_blank' rel='noopener noreferrer'>Protospace Wiki</a> — <Link to='/auth/wiki'>[register]</Link></p>
 							<p><a href='https://forum.protospace.ca' target='_blank' rel='noopener noreferrer'>Forum (Spacebar)</a> — <Link to='/auth/discourse'>[register]</Link></p>
 							{!!user && <p><a href='https://drive.google.com/drive/folders/0By-vvp6fxFekfmU1cmdxaVRlaldiYXVyTE9rRnNVNjhkc3FjdkFIbjBwQkZ3MVVQX2Ezc3M?resourcekey=0-qVLjcYr8ZCmLypdINk2svg' target='_blank' rel='noopener noreferrer'>Google Drive</a></p>}
 							{!!user && isAdmin(user) && <p><a href='https://estancia.hippocmms.ca/' target='_blank' rel='noopener noreferrer'>Property Management Portal</a></p>}
@@ -446,8 +385,7 @@ export function Home(props) {
 
 							<div>
 								<Header size='medium'>Protospace Stats</Header>
-								<p>Shopping list: {stats?.shopping_list?.length ? <b>{renderShoppingListItems(stats.shopping_list)}</b> : 'Empty'} <a href='https://todo.protospace.ca/projects/4' target='_blank' rel='noopener noreferrer'>[list]</a></p>
-								<p>Maintenance list: {stats?.maintenance_list?.length ? <b>{renderMaintenanceListItems(stats.maintenance_list)}</b> : 'Empty'} <a href='https://todo.protospace.ca/projects/76' target='_blank' rel='noopener noreferrer'>[list]</a></p>
+								<p>Shopping list: {stats?.shopping_list?.length ? <b>{stats.shopping_list.map(item => item.title).join(', ')}</b> : 'Empty'} <a href='https://todo.protospace.ca/projects/4' target='_blank' rel='noopener noreferrer'>[list]</a></p>
 								<p>Next meeting: {getDateStat('next_meeting')} {showMeetingLink() && <a href='https://protospace.ca/meet' target='_blank' rel='noopener noreferrer'>[remote link]</a>}</p>
 								<p>Next clean: {getDateStat('next_clean')}</p>
 								<p className='nowrap-stat'>Next class: {getNextStat('next_class')}</p>
@@ -476,19 +414,6 @@ export function Home(props) {
 												{getTrackLast('THUNDERLASER')}<br />
 												{getTrackAgo('THUNDERLASER')}<br />
 												by {getTrackName('THUNDERLASER')}
-											</p>
-										</React.Fragment>
-									} trigger={<a>[more]</a>} />
-								</p>
-
-								<p>
-									xTool availability: {getTrackStat('MOPA-XTOOL2')} <Popup content={
-										<React.Fragment>
-											<p>
-												Last use:<br />
-												{getTrackLast('MOPA-XTOOL2')}<br />
-												{getTrackAgo('MOPA-XTOOL2')}<br />
-												by {getTrackName('MOPA-XTOOL2')}
 											</p>
 										</React.Fragment>
 									} trigger={<a>[more]</a>} />
@@ -546,14 +471,12 @@ export function Home(props) {
 									} trigger={<a>[more]</a>} />
 								</p>}
 
-								<p>Protoballoon: {getBalloonStat()} <Link to='/balloon'>[globe]</Link></p>
-
 								{stats && stats?.solar?.hasOwnProperty('total') && <p>
 									Members' solar power: {stats.solar.total.toLocaleString()} W <Popup content={
 										<React.Fragment>
 											<p>
 												Live rooftop solar production amounts:<br /><br />
-												{Object.entries(stats.solar.users).map(([user, data]) => <>{user}: {data.power.toLocaleString()} W {moment().unix() - data.time > 1800 ? 'Error?' : ''}<br/></>)}
+												{Object.entries(stats.solar.users).map(([user, data]) => <>{user}: {data.power.toLocaleString()} W {dayjs().unix() - data.time > 1800 ? 'Error?' : ''}<br/></>)}
 											</p>
 										</React.Fragment>
 									} trigger={<a>[more]</a>} />
@@ -586,13 +509,11 @@ export function Home(props) {
 
 							<VestaboardForm token={token} />
 
-							<DrawingCanvas user={user} token={token} />
-
 							{false && <>
 								<p>Protogarden:</p>
 
 								<Link to='/garden'>
-									<Image src={staticUrl + '/garden-medium.jpg?' + moment().unix()} />
+									<Image src={staticUrl + '/garden-medium.jpg?' + dayjs().unix()} />
 								</Link>
 							</>}
 

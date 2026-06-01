@@ -21,10 +21,6 @@ a {
 	cursor: pointer;
 }
 
-.word-break {
-	overflow-wrap: anywhere;
-}
-
 .hero {
 	padding-top: 1.5rem;
 	margin-bottom: 1.5rem;
@@ -71,12 +67,6 @@ a {
 	margin-top: -1rem;
 }
 
-.bash-register {
-	height: auto;
-	width: 40rem;
-	max-width: 80vw;
-}
-
 .content-wrap {
 	min-height: 100%;
 	background: #fafafa;
@@ -86,22 +76,10 @@ a {
 	padding-bottom: 24rem;
 }
 
-.ui.stackable.column.grid .no-padding {
-	padding-right: 0 !important;
-	padding-left: 0 !important;
-}
-
 .course-editor,
 .class-editor,
 .transaction-editor {
 	margin-bottom: 1rem;
-}
-
-.upcoming-classes {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	height: 100%;
 }
 
 .ql-container {
@@ -208,12 +186,10 @@ a {
 	padding-bottom: 0.785714em;
 }
 
-.storage-link {
-	padding: 1rem 0.5rem;
-}
-
-.storage-span {
-	display: inline-block;
+.ui.button.storage-button {
+	padding-left: 0.5rem;
+	padding-right: 0.5rem;
+	margin-top: 0.25rem;
 }
 
 .ui.tag.label {
@@ -242,6 +218,14 @@ a {
 	font-size: 1.75em;
 }
 
+.display-usage {
+	border: 1px solid white;
+	padding: 0.5em;
+	align-self: flex-end;
+	width: 25vw;
+	height: 75vh;
+}
+
 .display-graphs {
 	border: 1px solid white;
 	padding: 0em;
@@ -268,33 +252,13 @@ a {
 	color: #4baafe !important;
 }
 
-.display-shelves {
-	border: 1px solid white;
-	padding: 0.5em;
-	align-self: flex-end;
-	width: 25vw;
-	height: 75vh;
-}
-
-.display .display-shelves .shelf .ui.header{
-	margin-left: 2rem;
-}
-
-.display .display-shelves .expired,
-.display .display-shelves .expired .ui.header{
-	color: #f26060 !important;
-}
-
 .display-tasks {
+	position: relative;
 	border: 1px solid white;
 	padding: 0.5em;
 	align-self: flex-end;
 	width: 25vw;
 	height: 75vh;
-
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
 }
 
 .display-tasks p {
@@ -302,14 +266,10 @@ a {
 	text-align: right;
 }
 
-.task-list {
-	position: relative;
-}
-
 .display-tasks .qr {
 	position: absolute;
-	top: -1rem;
-	right: -0.5em;
+	top: 0;
+	right: 0;
 	background: white;
 	padding: 16px;
 }
@@ -333,13 +293,23 @@ a {
 	margin-bottom: 15px;
 }
 
-.display .ui.header {
+.usage {
+	height: 100vh;
+	background-color: black;
+	color: white;
+	padding: 0.5em;
+	font-size: 2.5em;
+}
+
+.display .ui.header,
+.usage .ui.header {
 	color: white;
 	margin-top: 0.5em;
 	margin-bottom: 0em;
 }
 
-.display .stat {
+.display .stat,
+.usage .stat {
 	font-size: 2em;
 	margin-bottom: 0;
 }
@@ -464,131 +434,5 @@ a {
 .ql-tooltip .ql-editing > input,
 .ui.menu {
 	background-color: #fafafa !important;
-}
-
-.drawing-canvas {
-	border: 1px solid #ccc;
-	background: white;
-	touch-action: none;
-}
-
-.canvas-overlay {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	background-color: rgba(200, 200, 200, 0.7);
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	color: black;
-	font-size: 1rem;
-	font-weight: bold;
-}
-
-.drawing-controls {
-	margin-top: 0.5rem;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.5rem;
-}
-
-.color-picker-input {
-	width: 37px;
-	height: 35px;
-	padding: 0;
-	margin-right: 0.2em;
-}
-
-.slider-container {
-	display: flex;
-	flex-direction: column;
-	flex-grow: 1;
-}
-
-.gradient-box {
-	width: 100%;
-	height: 12px;
-	margin-bottom: 2px;
-	border-radius: 3px;
-}
-
-.drawing-actions {
-	margin-left: auto;
-	display: flex;
-	gap: 0.5rem;
-}
-
-.submit-drawing-area {
-	margin-top: 1rem;
-	display: flex;
-	align-items: center;
-}
-
-.gallery-container {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 2rem;
-	padding-top: 1rem;
-}
-
-.polaroid {
-	padding: 1rem;
-	padding-bottom: 0.5rem;
-	box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-	min-width: 300px;
-	max-width: 300px;
-	position: relative;
-}
-
-.polaroid-img {
-	width: 100%;
-	display: block;
-	border: 1px solid #eee;
-}
-
-.polaroid-caption {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	margin-top: 0.5rem;
-	height: 2rem;
-}
-
-.stacked-bar-tooltip.recharts-default-tooltip {
-	margin: 0px;
-	padding: 10px;
-	background-color: white !important;
-	border: 1px solid #ccc !important;
-	white-space: nowrap;
-}
-
-.stacked-bar-tooltip .recharts-tooltip-label {
-	margin: 0px;
-}
-
-.stacked-bar-tooltip .recharts-tooltip-item-list {
-	padding: 0px;
-	margin: 0px;
-}
-
-.stacked-bar-tooltip .recharts-tooltip-item {
-	display: block;
-	padding-top: 4px;
-	padding-bottom: 4px;
-}
-
-.stacked-bar-tooltip .tooltip-item-active,
-.stacked-bar-tooltip .tooltip-item-attended-active {
-	color: #2185d0;
-}
-
-.stacked-bar-tooltip .tooltip-item-inactive,
-.stacked-bar-tooltip .tooltip-item-attended-inactive,
-.stacked-bar-tooltip .recharts-tooltip-item:last-child {
-	color: #000000;
 }
 
