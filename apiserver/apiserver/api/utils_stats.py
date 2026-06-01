@@ -6,7 +6,8 @@ from datetime import date, datetime, timedelta
 import requests
 from django.db.models import Prefetch, Count, Q
 from django.core.cache import cache
-from django.utils.timezone import now, pytz
+from django.utils.timezone import now
+from zoneinfo import ZoneInfo
 from apiserver.api import models, utils
 from apiserver import secrets
 

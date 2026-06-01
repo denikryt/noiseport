@@ -188,7 +188,7 @@ class TestCalcStatus(TestCase):
 
         status = utils.calc_member_status(expire_date)
 
-        self.assertEqual(status, 'Former Member')
+        self.assertEqual(status, 'Expired Member')
 
 
 class TestTallyMembership(TestCase):
@@ -323,8 +323,8 @@ class TestTallyMembership(TestCase):
         result = utils.tally_membership_months(member)
 
         self.assertEqual(member.expire_date, end_date)
-        self.assertEqual(member.paused_date, end_date)
-        self.assertEqual(member.status, 'Former Member')
+        self.assertEqual(member.paused_date, utils.today_alberta_tz())
+        self.assertEqual(member.status, 'Expired Member')
 
     def test_tally_membership_months_dont_run(self):
         member = self.get_member_clear_transactions()
@@ -379,7 +379,7 @@ class RegistrationTest(TestCase):
             'username': 'john.doe',
             'request_id': 'cevps1w1im',
         }
-        response = client.post('/registration/', data)
+        response = client.post('/registration/', data, HTTP_X_REAL_IP='24.66.110.96')
         self.assertEqual(response.status_code, 201)
 
         # Check user was created

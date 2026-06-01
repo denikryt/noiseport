@@ -2,13 +2,13 @@ import logging
 logger = logging.getLogger(__name__)
 
 import datetime
+from zoneinfo import ZoneInfo
 import json
 import requests
 from rest_framework.exceptions import ValidationError
 from uuid import uuid4
 
 from django.db.models import Sum
-from django.utils import timezone
 from django.utils.timezone import now
 
 from . import models, serializers, utils
@@ -58,8 +58,8 @@ def parse_paypal_date(string):
 
     if zone_part in ['PDT', 'PST']:
         # PST/PDT is 'US/Pacific' and ignored, localize only cares about date
-        dt = timezone.pytz.timezone('US/Pacific').localize(dt)
-        dt = dt.astimezone(timezone.pytz.UTC)
+        dt = dt.replace(tzinfo=ZoneInfo('US/Pacific'))
+        dt = dt.astimezone(datetime.timezone.utc)
     else:
         raise ValidationError('Bad timezone: ' + zone_part)
     return dt
