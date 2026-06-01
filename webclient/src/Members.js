@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useReducer } from 'react';
-import { Switch, Route, Link, useParams, useHistory } from 'react-router-dom';
+import { Routes, Route, Link, useParams, useNavigate } from 'react-router-dom';
 import './light.css';
 import { Button, Container, Dropdown, Grid, Header, Icon, Image, Input, Item, Segment, Table } from 'semantic-ui-react';
 import { statusColor, getDiscourseLink, isAdmin, isInstructor, BasicTable, staticUrl, requester } from './utils.js';
@@ -7,7 +7,7 @@ import { NotFound } from './Misc.js';
 import { AdminMemberInfo, AdminAccounting, AdminMemberPause, AdminMemberForm, AdminMemberCards, AdminMemberTraining, AdminMemberCertifications } from './AdminMembers.js';
 import { AdminMemberTransactions } from './AdminTransactions.js';
 import { AdminHistory } from './Admin.js';
-import { StorageLinks } from './Storage.js';
+import { StorageButton } from './Storage.js';
 import AbortController from 'abort-controller';
 
 const memberSorts = {
@@ -107,7 +107,7 @@ export function Members(props) {
 	const [search, setSearch] = useState(searchCache);
 	const [controller, setController] = useState(false);
 	const { token, user } = props;
-	const history = useHistory();
+	const navigate = useNavigate();
 
 	const makeRequest = ({loadPage, q, sort_key}) => {
 		let pageNum = 0;
@@ -262,14 +262,16 @@ export function Members(props) {
 													:
 														<Item.Description>
 															Shelf: {x.member.storage.length ?
-																<StorageLinks storage={x.member.storage} />
+																x.member.storage.sort((a, b) => a.location === 'member_shelves' ? -1 : 1).map((x, i) =>
+																	<StorageButton storage={x} />
+																)
 															:
 																'None'
 															}
 														</Item.Description>
 												}
 
-												<Item.Description style={{overflowWrap: 'break-word'}}>
+												<Item.Description>
 													{x.member.public_bio.substring(0, 100)}
 													{x.member.public_bio.length > 100 && '...'}
 												</Item.Description>
@@ -338,15 +340,8 @@ export function MemberDetail(props) {
 							</p>
 						}
 
-						{user.member.is_vetter &&
-							<p className='links-menu'>Vetting: {' '}
-								<Link to={'/members/'+member.id}>Profile</Link>{' - '}
-								<Link to={'/members/'+member.id+'/cards'}>Cards</Link>
-							</p>
-						}
-
-						<Switch>
-							{isAdmin(user) && <Route path='/members/:id/details'>
+						<Routes>
+							{isAdmin(user) && <Route path='/members/:id/details' element={
 								<Grid stackable columns={2}>
 									<Grid.Column width={8}>
 										<AdminMemberInfo result={result} refreshResult={refreshResult} {...props} />
@@ -362,33 +357,33 @@ export function MemberDetail(props) {
 										</Segment>
 									</Grid.Column>
 								</Grid>
-							</Route>}
+							} />}
 
-							{(isAdmin(user) || user.member.is_vetter) && <Route path='/members/:id/cards'>
+							{isAdmin(user) && <Route path='/members/:id/cards' element={
 								<AdminMemberCards result={result} refreshResult={refreshResult} {...props} />
-							</Route>}
+							} />}
 
-							{isAdmin(user) && <Route path='/members/:id/lockouts'>
+							{isAdmin(user) && <Route path='/members/:id/lockouts' element={
 								<AdminMemberCertifications result={result} refreshResult={refreshResult} {...props} />
-							</Route>}
+							} />}
 
-							{isAdmin(user) && <Route path='/members/:id/training'>
+							{isAdmin(user) && <Route path='/members/:id/training' element={
 								<AdminMemberTraining result={result} refreshResult={refreshResult} {...props} />
-							</Route>}
+							} />}
 
-							{isAdmin(user) && <Route path='/members/:id/transactions'>
+							{isAdmin(user) && <Route path='/members/:id/transactions' element={
 								<AdminMemberTransactions result={result} refreshResult={refreshResult} {...props} />
-							</Route>}
+							} />}
 
-							{isAdmin(user) && <Route path='/members/:id/history'>
+							{isAdmin(user) && <Route path='/members/:id/history' element={
 								<AdminHistory filterMember={member.id} {...props} />
-							</Route>}
+							} />}
 
-							{isAdmin(user) && <Route path='/members/:id/accounting'>
+							{isAdmin(user) && <Route path='/members/:id/accounting' element={
 								<AdminAccounting result={result} {...props} />
-							</Route>}
+							} />}
 
-							<Route path='/members/:id'>
+							<Route path='/members/:id' element={
 								<Grid stackable columns={2}>
 									<Grid.Column width={5}>
 										<p>
@@ -403,16 +398,6 @@ export function MemberDetail(props) {
 														<Table.Cell>
 															<Icon name='circle' color={statusColor[member.status]} />
 															{member.status || 'Unknown'}
-														</Table.Cell>
-													</Table.Row>
-													<Table.Row>
-														<Table.Cell>Shelf:</Table.Cell>
-														<Table.Cell>
-															{member.storage.length ?
-																<StorageLinks storage={member.storage} />
-															:
-																'None'
-															}
 														</Table.Cell>
 													</Table.Row>
 													<Table.Row>
@@ -452,8 +437,8 @@ export function MemberDetail(props) {
 										}
 									</Grid.Column>
 								</Grid>
-							</Route>
-						</Switch>
+							} />
+						</Routes>
 					</div>
 				:
 					<p>Loading...</p>

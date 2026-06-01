@@ -57,7 +57,6 @@
 .dark .ui.menu .ui.dropdown .menu > .item,
 .dark .ui.dropdown .menu > .item,
 .dark .ui.form .field > label,
-.dark .ui.form .grouped.fields > label,
 .dark .ui.items > .item > .content > .description,
 .dark .ui.items > .item > .content > .header,
 .dark .ui.checkbox label,
@@ -184,23 +183,4 @@
 .dark .ui.form .field.error .ui.dropdown .menu .active.item,
 .dark .ui.form .fields.error .field .ui.dropdown .menu .active.item {
 	background-color: #5d0000 !important;
-}
-
-.dark .drawing-canvas {
-	filter: brightness(70%);
-}
-
-.dark .polaroid {
-	background-color: #000 !important;
-}
-
-.dark .stacked-bar-tooltip.recharts-default-tooltip {
-	background-color: #222 !important;
-	border-color: #555 !important;
-}
-
-.dark .stacked-bar-tooltip .tooltip-item-inactive,
-.dark .stacked-bar-tooltip .tooltip-item-attended-inactive,
-.dark .stacked-bar-tooltip .recharts-tooltip-item:last-child {
-	color: white;
 }

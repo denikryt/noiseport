@@ -2,41 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Statistic, Button, Container, Header } from 'semantic-ui-react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { requester, useIsMobile } from './utils.js';
-import moment from 'moment-timezone';
+import dayjs from 'dayjs';
+import localizedFormat from 'dayjs/plugin/localizedFormat';
 
-const StackedBarTooltip = ({ active, payload, label, totalKey }) => {
-	if (active && payload && payload.length) {
-		const total = payload[0].payload[totalKey];
-		return (
-			<div className="recharts-default-tooltip stacked-bar-tooltip">
-				<p className="recharts-tooltip-label">{label}</p>
-				<ul className="recharts-tooltip-item-list">
-					{payload.slice().reverse().map((entry, index) => {
-						const percentage = total > 0 ? (entry.value / total * 100).toFixed(1) : 0;
-						return (
-							<li className={`recharts-tooltip-item tooltip-item-${entry.name.toLowerCase().replace(/\s/g, '-')}`} key={`tooltip-item-${index}`}>
-								<span className="recharts-tooltip-item-name">{entry.name}</span>
-								<span className="recharts-tooltip-item-separator">: </span>
-								<span className="recharts-tooltip-item-value">{`${entry.value} (${percentage}%)`}</span>
-							</li>
-						);
-					})}
-					<li className="recharts-tooltip-item">
-						<span className="recharts-tooltip-item-name">Total</span>
-						<span className="recharts-tooltip-item-separator">: </span>
-						<span className="recharts-tooltip-item-value">{total}</span>
-					</li>
-				</ul>
-			</div>
-		);
-	}
-	return null;
-};
+dayjs.extend(localizedFormat);
 
 let memberCountCache = false;
 let signupCountCache = false;
 let spaceActivityCache = false;
-let extrasCache = false;
 
 export function Charts(props) {
 	const [memberCount, setMemberCount] = useState(memberCountCache);
@@ -44,7 +17,7 @@ export function Charts(props) {
 	const [spaceActivity, setSpaceActivity] = useState(spaceActivityCache);
 	const [fullActivity, setFullActivity] = useState(false);
 	const [fullSignups, setFullSignups] = useState(false);
-	const [extras, setExtras] = useState(extrasCache);
+	const [stats, setStats] = useState(false);
 	const isMobile = useIsMobile();
 
 	useEffect(() => {
@@ -75,13 +48,14 @@ export function Charts(props) {
 			console.log(err);
 		});
 
-		requester('/stats/extras/', 'GET')
+		requester('/stats/', 'GET')
 		.then(res => {
-			setExtras(res);
-			extrasCache = res;
+			setStats(res);
+			localStorage.setItem('stats', JSON.stringify(res));
 		})
 		.catch(err => {
 			console.log(err);
+			setStats(false);
 		});
 	}, []);
 
@@ -167,6 +141,12 @@ export function Charts(props) {
 							<CartesianGrid strokeDasharray='3 3'/>
 							<Tooltip />
 							<Legend />
+
+							<ReferenceLine x='2020-03-25' stroke='red' label='Locked' strokeDasharray='3 3' />
+							<ReferenceLine x='2020-06-01' stroke='red' label='Opened' strokeDasharray='3 3' />
+
+							<ReferenceLine x='2020-11-27' stroke='red' label='Locked' strokeDasharray='3 3' />
+							<ReferenceLine x='2021-03-20' stroke='red' label='Opened' strokeDasharray='3 3' />
 
 							<Line
 								type='monotone'
@@ -324,7 +304,7 @@ export function Charts(props) {
 							<XAxis dataKey='date' minTickGap={10} />
 							<YAxis />
 							<CartesianGrid strokeDasharray='3 3'/>
-							<Tooltip labelFormatter={t => moment(t).format('YYYY-MM-DD ddd')} />
+							<Tooltip labelFormatter={t => dayjs(t).format('YYYY-MM-DD ddd')} />
 							<Legend />
 
 							<Bar
@@ -401,14 +381,16 @@ export function Charts(props) {
 
 			<Header size='medium'>Drink Sales</Header>
 
-			<p>Drinks sold over the last six months via Protocoin. Excludes instructor comped vends.</p>
+			<p>Drinks sold over the last six months.</p>
 
 			<p>
-				{!!extras?.drinks_6mo?.length &&
+				{!!stats?.drinks_6mo?.length &&
 					<ResponsiveContainer width='100%' height={300}>
 						<BarChart
 							margin={isMobile? {bottom: 50} : {}}
-							data={extras.drinks_6mo}
+							data={stats.drinks_6mo.map((x, i) => (
+								{...x, fill: ['#e7223a', 'black', '#9a4423', '#1582ae', '#d77a2d', '#6f0e21', '#3fad96', '#ab316e'][i]}
+							))}
 						>
 							<XAxis dataKey='name' interval={0} angle={isMobile ? -45 : 0} textAnchor={isMobile ? 'end' : 'middle'} />
 							<YAxis />
@@ -429,190 +411,6 @@ export function Charts(props) {
 			</p>
 
 			<p>Count: number of cans of pop sold over the last six months.</p>
-
-			<Header size='medium'>Dues Distribution</Header>
-
-			<p>Distribution of monthly dues for active members.</p>
-
-			<p>
-				{!!extras?.dues_dist?.length &&
-					(() => {
-						const total = extras.dues_dist.reduce((acc, item) => acc + item.count, 0);
-						return (
-							<ResponsiveContainer width='100%' height={300}>
-								<BarChart data={extras.dues_dist}>
-									<XAxis dataKey='monthly_fees' tickFormatter={val => `$${val}`} />
-									<YAxis />
-									<CartesianGrid strokeDasharray='3 3'/>
-									<Tooltip
-										formatter={(value) => `${value} (${(value / total * 100).toFixed(1)}%)`}
-										labelFormatter={label => `$${label}`}
-									/>
-
-									<Bar
-										type='monotone'
-										dataKey='count'
-										name='Members'
-										fill='#2185d0'
-										maxBarSize={40}
-										animationDuration={250}
-									/>
-								</BarChart>
-							</ResponsiveContainer>
-						);
-					})()
-				}
-			</p>
-
-			<p>Count: number of members paying a certain amount monthly.</p>
-
-			<Header size='medium'>Signup Year Distribution</Header>
-
-			<p>Distribution of members by their signup year and current status.</p>
-
-			<p>
-				{!!extras?.year_dist?.length &&
-					<ResponsiveContainer width='100%' height={300}>
-						<BarChart
-							data={extras.year_dist}
-							margin={isMobile? {bottom: 13} : {}}
-						>
-							<XAxis dataKey='application_date__year' interval={isMobile ? 1 : 0} angle={isMobile ? -45 : 0} textAnchor={isMobile ? 'end' : 'middle'} />
-							<YAxis />
-							<CartesianGrid strokeDasharray='3 3'/>
-							<Tooltip content={<StackedBarTooltip totalKey='total' />} />
-
-							<Bar
-								type='monotone'
-								dataKey='active'
-								name='Active'
-								fill='#2185d0'
-								maxBarSize={40}
-								animationDuration={250}
-								stackId='a'
-							/>
-
-							<Bar
-								type='monotone'
-								dataKey='inactive'
-								name='Inactive'
-								fill='#aaa'
-								maxBarSize={40}
-								animationDuration={250}
-								stackId='a'
-							/>
-						</BarChart>
-					</ResponsiveContainer>
-				}
-			</p>
-
-			<p>Count: number of members who signed up in a given year, separated by active/inactive status.</p>
-
-			<Header size='medium'>Class Attendance Distribution</Header>
-
-			<p>Distribution of class attendance by year. Excludes events and outings.</p>
-
-			<p>
-				{!!extras?.year_attendance?.length &&
-					<ResponsiveContainer width='100%' height={300}>
-						<BarChart
-							data={extras.year_attendance}
-							margin={isMobile? {bottom: 13} : {}}
-						>
-							<XAxis dataKey='session__datetime__year' interval={0} angle={isMobile ? -45 : 0} textAnchor={isMobile ? 'end' : 'middle'} />
-							<YAxis />
-							<CartesianGrid strokeDasharray='3 3'/>
-							<Tooltip content={<StackedBarTooltip totalKey='attended_total' />} />
-
-							<Bar
-								type='monotone'
-								dataKey='attended_active'
-								name='Attended Active'
-								fill='#2185d0'
-								maxBarSize={40}
-								animationDuration={250}
-								stackId='a'
-							/>
-
-							<Bar
-								type='monotone'
-								dataKey='attended_inactive'
-								name='Attended Inactive'
-								fill='#aaa'
-								maxBarSize={40}
-								animationDuration={250}
-								stackId='a'
-							/>
-						</BarChart>
-					</ResponsiveContainer>
-				}
-			</p>
-
-			<p>Count: number of members marked "Attended" for all classes in a given year, separated by students' current active/inactive status.</p>
-
-			<Header size='medium'>Certification Distribution</Header>
-
-			<p>Number of active members with each certification.</p>
-
-			<p>
-				{!!extras?.cert_dist?.length &&
-					(() => {
-						const total = extras.dues_dist.reduce((acc, item) => acc + item.count, 0);
-						return (
-							<ResponsiveContainer width='100%' height={300}>
-								<BarChart
-									margin={isMobile? {bottom: 80} : {}}
-									data={extras.cert_dist}
-								>
-									<XAxis dataKey='name' interval={0} angle={isMobile ? -45 : 0} textAnchor={isMobile ? 'end' : 'middle'} />
-									<YAxis />
-									<CartesianGrid strokeDasharray='3 3'/>
-									<Tooltip formatter={(value) => {
-										const percentage = total > 0 ? (value / total * 100).toFixed(1) : 0;
-										return `${value} (${percentage}%)`;
-									}} />
-
-									<Bar
-										type='monotone'
-										dataKey='count'
-										name='Members'
-										fill='#2185d0'
-										maxBarSize={40}
-										animationDuration={250}
-									/>
-								</BarChart>
-							</ResponsiveContainer>
-						);
-					})()
-				}
-			</p>
-
-			<p>Count: number of active members with the given certification.</p>
-
-			<Header size='medium'>Forum Activity</Header>
-
-			<p>Distribution of forum visit days by active members in the last month. Taken from <a href="https://forum.protospace.ca/u?group=protospace_members&order=days_visited&period=monthly">here</a>.</p>
-
-			<p>
-				{!!extras?.forums_visit_1mo?.length &&
-					<ResponsiveContainer width='100%' height={300}>
-						<BarChart data={extras.forums_visit_1mo}>
-							<XAxis dataKey='member' tick={false} />
-							<YAxis />
-							<CartesianGrid strokeDasharray='3 3'/>
-							<Tooltip labelFormatter={label => `Member ${label} (${(label / extras.forums_visit_1mo.length * 100).toFixed(0)}%)`} />
-							<Bar
-								dataKey='days_visited'
-								name='Days Visited'
-								fill='#2185d0'
-								animationDuration={250}
-							/>
-						</BarChart>
-					</ResponsiveContainer>
-				}
-			</p>
-
-			<p>Each bar represents an active member's visit count to the forum in the last month, sorted by activity.</p>
 
 		</Container>
 	);
