@@ -1,4 +1,5 @@
 import logging
+import os
 logger = logging.getLogger(__name__)
 
 import io
@@ -528,8 +529,9 @@ def gen_member_forms(member):
     output.add_page(page)
 
     file_name = str(uuid4()) + '.pdf'
-    outputStream = open(STATIC_FOLDER + file_name, 'wb')
-    output.write(outputStream)
+    os.makedirs(STATIC_FOLDER, exist_ok=True)
+    with open(STATIC_FOLDER + file_name, 'wb') as outputStream:
+        output.write(outputStream)
 
     member.member_forms = file_name
     member.save()
