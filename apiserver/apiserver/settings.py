@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/3.0/ref/settings/
 """
 
 import os
+import sys
 import logging.config
 logger = logging.getLogger(__name__)
 
@@ -74,11 +75,11 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'apiserver.api',
     'oidc_provider',
-    'rest_auth',
+    'dj_rest_auth',
     'allauth',
     'allauth.account',
     'allauth.socialaccount', # to support user deletion
-    'rest_auth.registration',
+    'dj_rest_auth.registration',
     'simple_history',
 ]
 
@@ -91,6 +92,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'simple_history.middleware.HistoryRequestMiddleware',
+    'allauth.account.middleware.AccountMiddleware',
 ]
 
 if BINDALL_ENV:
@@ -136,13 +138,22 @@ DATABASES = {
     },
 }
 
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.memcached.MemcachedCache',
-        'LOCATION': '127.0.0.1:11211',
-        'TIMEOUT': None,
+if 'test' in sys.argv:
+    # Tests exercise cache-using code paths without requiring an external memcached daemon.
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'noiseport-tests',
+        }
     }
-}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.memcached.PyMemcacheCache',
+            'LOCATION': '127.0.0.1:11211',
+            'TIMEOUT': None,
+        }
+    }
 
 
 # Password validation
@@ -161,6 +172,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
+]
+
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'allauth.account.auth_backends.AuthenticationBackend',
 ]
 
 PASSWORD_HASHERS = [
@@ -275,10 +291,8 @@ LOGGING = {
 logging.config.dictConfig(LOGGING)
 
 SITE_ID = 1
-ACCOUNT_EMAIL_REQUIRED = True
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_USERNAME_MIN_LENGTH = 3
-ACCOUNT_AUTHENTICATION_METHOD = 'username'
 OLD_PASSWORD_FIELD_ENABLED = True
 LOGOUT_ON_PASSWORD_CHANGE = False
 ACCOUNT_PRESERVE_USERNAME_CASING = False
@@ -316,3 +330,10 @@ SHELL_PLUS = 'ipython'
 
 #import logging_tree
 #logging_tree.printout()
+
+# Django 3.2+ requires explicit default primary-key type to avoid implicit runtime warnings.
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# allauth v65+ settings matching the existing username-login behavior.
+ACCOUNT_LOGIN_METHODS = {'username'}
+ACCOUNT_SIGNUP_FIELDS = ['username*', 'email*', 'password1*', 'password2*']

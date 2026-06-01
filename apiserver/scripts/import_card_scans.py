@@ -8,10 +8,11 @@ django.setup()
 import csv
 from datetime import datetime, timedelta
 from apiserver.api import models
-from django.utils.timezone import now, pytz
+from django.utils.timezone import now
+from zoneinfo import ZoneInfo
 
 def today_alberta_tz():
-    return datetime.now(pytz.timezone('America/Edmonton')).date()
+    return datetime.now(ZoneInfo('America/Edmonton')).date()
 
 days = {}
 
@@ -28,7 +29,7 @@ with open('scans.csv', newline='') as csvfile:
     for row in reader:
         datetime_obj = datetime.strptime(row['date'], "%Y-%m-%d %H:%M:%S")
         datetime_obj_utc = datetime_obj.replace(tzinfo=pytz.timezone('UTC'))
-        date = datetime_obj_utc.astimezone(pytz.timezone('America/Edmonton'))
+        date = datetime_obj_utc.astimezone(ZoneInfo('America/Edmonton'))
 
         card = row['card_number']
 
