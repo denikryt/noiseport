@@ -1,5 +1,6 @@
 import django, sys, os
-os.environ['DJANGO_SETTINGS_MODULE'] = 'apiserver.settings'
+
+os.environ["DJANGO_SETTINGS_MODULE"] = "apiserver.settings"
 django.setup()
 
 import datetime
@@ -13,7 +14,9 @@ for m in members:
     last_name = m.last_name
     preferred_name = m.preferred_name
 
-    print('Updating:', first_name, last_name, '-->', first_name.title(), last_name.title())
+    print(
+        "Updating:", first_name, last_name, "-->", first_name.title(), last_name.title()
+    )
 
     models.Member.objects.filter(id=m.id).update(
         first_name=first_name.title().strip(),
@@ -21,4 +24,4 @@ for m in members:
         preferred_name=preferred_name.title().strip(),
     )
 
-print('Done.')
+print("Done.")
