@@ -1178,6 +1178,13 @@ class UserView(views.APIView):
         return Response(serializer.data)
 
 
+class HealthCheckView(views.APIView):
+    permission_classes = []
+
+    def get(self, request):
+        return Response(dict(status='ok', app_version=settings.APP_VERSION))
+
+
 class PingView(views.APIView):
     permission_classes = [AllowMetadata | IsAuthenticated]
 

@@ -35,7 +35,8 @@
 		"eject": "react-scripts eject",
 		"test:e2e": "jest -c e2e/jest.config.js",
 		"test:e2e:baseline": "jest -c e2e/jest.config.js --testNamePattern='baseline'",
-		"test:e2e:compare": "jest -c e2e/jest.config.js --testNamePattern='Comparison'"
+		"test:e2e:compare": "jest -c e2e/jest.config.js --testNamePattern='Comparison'",
+		"start:local": "HOST=0.0.0.0 REACT_APP_API_URL=http://127.0.0.1:8000 yarn start"
 	},
 	"eslintConfig": {
 		"extends": "react-app"

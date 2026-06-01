@@ -1,0 +1,46 @@
+services:
+  memcached:
+    image: memcached:1.6-alpine
+
+  backend:
+    build:
+      context: .
+      target: backend
+    env_file:
+      - .env
+    environment:
+      DEBUG: "true"
+      BINDALL: "true"
+      NOISEPORT_SQLITE_PATH: /app/apiserver/data/db.sqlite3
+      NOISEPORT_MEMCACHED_LOCATION: memcached:11211
+      NOISEPORT_CACHE_BACKEND: django.core.cache.backends.memcached.PyMemcacheCache
+    volumes:
+      - noiseport_backend_data:/app/apiserver/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - memcached
+    command: >
+      sh -c "mkdir -p data &&
+             test -f apiserver/secrets.py || cp apiserver/secrets.py.example apiserver/secrets.py &&
+             uv run python manage.py migrate --run-syncdb --noinput &&
+             uv run gunicorn apiserver.wsgi:application --bind 0.0.0.0:8000"
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    stdin_open: true
+    tty: true
+    environment:
+      HOST: 0.0.0.0
+      REACT_APP_API_URL: http://localhost:8000
+      REACT_APP_STATIC_URL: http://localhost:8000/static
+    ports:
+      - "3001:3000"
+    depends_on:
+      - backend
+    command: yarn start
+
+volumes:
+  noiseport_backend_data:
