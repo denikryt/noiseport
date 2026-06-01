@@ -1,0 +1,10 @@
+[Unit]
+Description=Noiseport hourly maintenance job
+
+[Service]
+Type=oneshot
+User={{ noiseport_user }}
+Group={{ noiseport_group }}
+WorkingDirectory={{ noiseport_app_dir }}/apiserver
+EnvironmentFile={{ noiseport_data_dir }}/noiseport.env
+ExecStart={{ noiseport_uv_path }} run python manage.py run_hourly
