@@ -145,7 +145,7 @@ export const requester = (route, method, token, data, signal=null) => {
 }
 
 // from: https://usehooks.com/useWindowSize/
-export function useWindowSize() {
+function useWindowSize() {
 	const [windowSize, setWindowSize] = useState({
 		width: undefined,
 		height: undefined,

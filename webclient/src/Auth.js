@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Route, Link, useLocation } from 'react-router-dom';
+import { Routes, Route, Link, useLocation } from 'react-router-dom';
 import * as THREE from 'three';
 import './light.css';
 import { Container, Form, Header, Image, Message, Segment } from 'semantic-ui-react';
@@ -92,6 +92,33 @@ export function AuthForm(props) {
 	);
 };
 
+export function AuthWiki(props) {
+	const { user } = props;
+
+	return (
+		<Segment compact padded>
+			<Header size='medium'>
+				<Image src={'/wikilogo.png'} />
+				Protospace Wiki
+			</Header>
+
+			<p>would like to request Spaceport authentication.</p>
+
+			<p>URL: <a href='https://wiki.protospace.ca/Welcome_to_Protospace' target='_blank' rel='noopener noreferrer'>wiki.protospace.ca</a></p>
+
+			<AuthForm user={user}>
+				<Header size='small'>Success!</Header>
+				<p>You can now log into the Wiki:</p>
+				{user && <p>
+					Username: {user.member.mediawiki_username || user.username}<br/>
+					Password: [this Spaceport password]
+				</p>}
+				<p><a href='https://wiki.protospace.ca/index.php?title=Special:UserLogin&returnto=Welcome+to+Protospace' rel='noopener noreferrer'>Protospace Wiki</a></p>
+			</AuthForm>
+		</Segment>
+	);
+}
+
 export function AuthDiscourse(props) {
 	const { user } = props;
 
@@ -132,7 +159,7 @@ export function AuthOIDC(props) {
 			window.location = res.url;
 		})
 		.catch(err => {
-			setError(err.data.error || err.data.non_field_errors);
+			setError(true);
 			console.log(err);
 		});
 	}, []);
@@ -262,12 +289,9 @@ export function AuthOIDC(props) {
 				<Header size='large'>Spaceport Auth</Header>
 
 				<Segment compact padded>
-					{!!error && <Message negative>
-						<Message.Header>Error</Message.Header>
-						<p>{error}</p>
-					</Message>}
-
 					<p>Authorizing OIDC...</p>
+
+					{error && <p>Error, are you logged in?</p>}
 				</Segment>
 			</Container>
 		</>
@@ -288,9 +312,10 @@ export function Auth(props) {
 				<p>Note: you should only ever need to do this once if you are an old returning member. Otherwise, just sign into each app with your Spaceport login.</p>
 			</Message>
 
-			<Route path='/auth/discourse'>
-				<AuthDiscourse user={user} />
-			</Route>
+			<Routes>
+				<Route path='/auth/wiki' element={<AuthWiki user={user} />} />
+				<Route path='/auth/discourse' element={<AuthDiscourse user={user} />} />
+			</Routes>
 		</Container>
 	);
 }
